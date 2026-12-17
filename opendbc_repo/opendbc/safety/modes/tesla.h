@@ -25,6 +25,17 @@ static const uint32_t TESLA_OP_OWN_TIMEOUT_US = 60000U;
 static const uint32_t TESLA_OP_LONG_STANDBY_TIMEOUT_US = 100000U;
 static const int TESLA_MAX_STEER_ANGLE = 3600;  // 360 deg (1/10 deg units), EPAS faults above this
 
+// Automatic set-speed wheel TX is authorized only with an enabled safety flag,
+// a fresh idle frame observed from the vehicle, and a bounded send rate.
+static bool tesla_auto_speed_limit = false;
+static bool tesla_speed_button_rx_template_valid = false;
+static uint8_t tesla_speed_button_rx_template[8] = {0U};
+static uint32_t tesla_speed_button_rx_timestamp = 0U;
+static bool tesla_speed_button_last_tx_valid = false;
+static uint32_t tesla_speed_button_last_tx_timestamp = 0U;
+static const uint32_t TESLA_SPEED_BUTTON_TEMPLATE_TIMEOUT_US = 1500000U;
+static const uint32_t TESLA_SPEED_BUTTON_TX_INTERVAL_US = 250000U;
+
 static bool tesla_stock_in_control(void) {
   return safety.tesla_autopark || safety.tesla_stock_lkas || safety.tesla_stock_ap_active;
 }
@@ -138,6 +149,16 @@ static void tesla_latch_rising_edge(bool now, bool *prev, bool *latched, bool en
 }
 
 static void tesla_rx_hook(const CANPacket_t *msg) {
+  // Save only a real idle right-scroll frame as the template for automatic ticks.
+  if (msg_matches(msg, 0x3C2U, 1U, 8U) && ((msg->data[0] & 0x03U) == 1U) &&
+      ((msg->data[3] & 0x3FU) == 0U)) {
+    for (uint8_t i = 0U; i < 8U; i++) {
+      tesla_speed_button_rx_template[i] = msg->data[i];
+    }
+    tesla_speed_button_rx_timestamp = safety_ts;
+    tesla_speed_button_rx_template_valid = true;
+  }
+
   // Steering angle: (0.1 * val) - 819.2 in deg.
   if (msg_matches(msg, 0x370U, 0U)) {
     // Store it 1/10 deg to match steering request
@@ -279,15 +300,30 @@ static bool tesla_tx_hook(const CANPacket_t *msg) {
   bool tx = true;
   bool violation = false;
 
-  // The Tesla set-speed scroll wheel is a separate vehicle-bus frame. Permit only
-  // the four fixed signed ticks emitted by TeslaSpeedLimitController, and only
-  // when the vehicle bus was fingerprinted and cruise controls are allowed.
+  // Right scroll wheel: allow only one +/-1 or +/-5 tick cloned from a
+  // fresh, real idle vehicle frame. This prevents arbitrary 0x3C2 injection.
   if (msg->addr == 0x3C2U) {
+    const uint32_t now = safety_ts;
     const uint8_t tick = msg->data[3] & 0x3FU;
     const bool valid_tick = (tick == 0x01U) || (tick == 0x05U) || (tick == 0x3FU) || (tick == 0x3BU);
-    if (!msg_matches(msg, 0x3C2U, 1U, 8U) || !safety_setup.tesla_has_vehicle_bus ||
-        ((msg->data[0] & 0x03U) != 1U) || !valid_tick || !safety.controls_allowed) {
+    bool template_matches = (msg->data[3] & 0xC0U) == (tesla_speed_button_rx_template[3] & 0xC0U);
+    for (uint8_t i = 0U; i < 8U; i++) {
+      if (i != 3U) {
+        template_matches = template_matches && (msg->data[i] == tesla_speed_button_rx_template[i]);
+      }
+    }
+    const bool template_fresh = tesla_speed_button_rx_template_valid &&
+      (safety_get_ts_elapsed(now, tesla_speed_button_rx_timestamp) <= TESLA_SPEED_BUTTON_TEMPLATE_TIMEOUT_US);
+    const bool rate_allowed = !tesla_speed_button_last_tx_valid ||
+      (safety_get_ts_elapsed(now, tesla_speed_button_last_tx_timestamp) >= TESLA_SPEED_BUTTON_TX_INTERVAL_US);
+    const bool button_valid = msg_matches(msg, 0x3C2U, 1U, 8U) &&
+      safety_setup.tesla_has_vehicle_bus && tesla_auto_speed_limit && safety.controls_allowed &&
+      ((msg->data[0] & 0x03U) == 1U) && valid_tick && template_matches && template_fresh && rate_allowed;
+    if (!button_valid) {
       violation = true;
+    } else {
+      tesla_speed_button_last_tx_valid = true;
+      tesla_speed_button_last_tx_timestamp = now;
     }
   }
 
@@ -454,8 +490,10 @@ static safety_config tesla_init(uint16_t param) {
   const uint16_t TESLA_PARAM_SP_MADS_SCREEN_BUTTON_3_FINGER = 2;
   const uint16_t TESLA_PARAM_SP_MADS_SCREEN_BUTTON_4_FINGER = 4;
   const uint16_t TESLA_PARAM_SP_MADS_SCREEN_BUTTON_5_FINGER = 8;
+  const uint16_t TESLA_PARAM_SP_AUTO_SPEED_LIMIT = 1024;
 
   safety_setup.tesla_has_vehicle_bus = GET_FLAG(safety_setup.current_safety_param_sp, TESLA_PARAM_SP_VEHICLE_BUS);
+  tesla_auto_speed_limit = GET_FLAG(safety_setup.current_safety_param_sp, TESLA_PARAM_SP_AUTO_SPEED_LIMIT);
 
   if (GET_FLAG(safety_setup.current_safety_param_sp, TESLA_PARAM_SP_MADS_SCREEN_BUTTON_3_FINGER)) {
     safety_setup.tesla_mads_screen_button_fingers = 3U;
@@ -468,6 +506,14 @@ static safety_config tesla_init(uint16_t param) {
   }
 
   // we need to assume Autopark/Summon on startup since DI_state is a low freq msg.
+  tesla_speed_button_rx_template_valid = false;
+  tesla_speed_button_rx_timestamp = 0U;
+  tesla_speed_button_last_tx_valid = false;
+  tesla_speed_button_last_tx_timestamp = 0U;
+  for (uint8_t i = 0U; i < 8U; i++) {
+    tesla_speed_button_rx_template[i] = 0U;
+  }
+
   // this is so that we don't fault if starting while these systems are active
   safety.tesla_autopark = true;
 
@@ -480,6 +526,17 @@ static safety_config tesla_init(uint16_t param) {
     TESLA_VEHICLE_BUS_ADDR_CHECK
   };
 
+  static const RxCheck tesla_model3_y_speed_button_rx_checks[] = {
+    TESLA_COMMON_RX_CHECKS
+    {.msg = {{0x3C2, 1, 8, 2U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true, .ignore_frequency_check = true}, { 0 }, { 0 }}},  // VCLEFT_switchStatus
+  };
+
+  static const RxCheck tesla_model3_y_vehicle_bus_speed_button_rx_checks[] = {
+    TESLA_COMMON_RX_CHECKS
+    TESLA_VEHICLE_BUS_ADDR_CHECK
+    {.msg = {{0x3C2, 1, 8, 2U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true, .ignore_frequency_check = true}, { 0 }, { 0 }}},  // VCLEFT_switchStatus
+  };
+
   safety_config ret;
   if (safety_setup.tesla_longitudinal) {
     SET_TX_MSGS(TESLA_M3_Y_LONG_TX_MSGS, ret);
@@ -487,7 +544,11 @@ static safety_config tesla_init(uint16_t param) {
     SET_TX_MSGS(TESLA_M3_Y_TX_MSGS, ret);
   }
 
-  if (safety_setup.tesla_has_vehicle_bus) {
+  if (safety_setup.tesla_has_vehicle_bus && tesla_auto_speed_limit) {
+    SET_RX_CHECKS(tesla_model3_y_vehicle_bus_speed_button_rx_checks, ret);
+  } else if (tesla_auto_speed_limit) {
+    SET_RX_CHECKS(tesla_model3_y_speed_button_rx_checks, ret);
+  } else if (safety_setup.tesla_has_vehicle_bus) {
     SET_RX_CHECKS(tesla_model3_y_vehicle_bus_rx_checks, ret);
   } else {
     SET_RX_CHECKS(tesla_model3_y_rx_checks, ret);

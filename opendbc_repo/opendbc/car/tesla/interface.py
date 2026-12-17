@@ -64,5 +64,9 @@ class CarInterface(CarInterfaceBase):
     if 0x3DF in fingerprint[1]:
       ret.flags |= TeslaFlagsSP.HAS_VEHICLE_BUS.value
       ret.safetyParam |= TeslaSafetyFlagsSP.HAS_VEHICLE_BUS
+      # Enable the narrowly-scoped Panda gate when the vehicle bus is present.
+      # The controller still requires Assist mode, a valid target, fresh template,
+      # and feedback-gated tick sequencing before it can request a wheel frame.
+      ret.safetyParam |= TeslaSafetyFlagsSP.AUTO_SPEED_LIMIT
 
     return ret

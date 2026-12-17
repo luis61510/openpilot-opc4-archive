@@ -612,11 +612,11 @@ class TestTeslaVehicleBusSafety(TestTeslaSafetyBase):
     super().setUp()
     self.safety = libsafety_py.libsafety
     self.packer_adas = CANPackerSafety("tesla_model3_vehicle")
-    self.safety.set_current_safety_param_sp(TeslaSafetyFlagsSP.HAS_VEHICLE_BUS | TeslaSafetyFlagsSP.MADS_SCREEN_BUTTON_3_FINGER)
+    self.safety.set_current_safety_param_sp(TeslaSafetyFlagsSP.HAS_VEHICLE_BUS | TeslaSafetyFlagsSP.MADS_SCREEN_BUTTON_3_FINGER | TeslaSafetyFlagsSP.AUTO_SPEED_LIMIT)
     self.safety.set_safety_hooks(CarParams.SafetyModel.tesla, 0)
     self.safety.init_tests()
     # init_tests clears the param
-    self.safety.set_current_safety_param_sp(TeslaSafetyFlagsSP.HAS_VEHICLE_BUS | TeslaSafetyFlagsSP.MADS_SCREEN_BUTTON_3_FINGER)
+    self.safety.set_current_safety_param_sp(TeslaSafetyFlagsSP.HAS_VEHICLE_BUS | TeslaSafetyFlagsSP.MADS_SCREEN_BUTTON_3_FINGER | TeslaSafetyFlagsSP.AUTO_SPEED_LIMIT)
 
   def _lkas_button_msg(self, enabled):
     values = {"UI_activeTouchPoints": 3 if enabled else 0}
@@ -636,26 +636,54 @@ class TestTeslaVehicleBusSafety(TestTeslaSafetyBase):
   def _touch_points_msg(self, touch_points):
     return self.packer_adas.make_can_msg_safety("UI_status2", CANBUS.vehicle, {"UI_activeTouchPoints": touch_points})
 
-  def _speed_wheel_msg(self, tick):
+  def _speed_wheel_msg(self, tick, pressed=0):
     return self.packer_adas.make_can_msg_safety(
       "VCLEFT_switchStatus", CANBUS.vehicle,
-      {"VCLEFT_switchStatusIndex": 1, "VCLEFT_swcRightScrollTicks": tick},
+      {"VCLEFT_switchStatusIndex": 1, "VCLEFT_swcRightScrollTicks": tick, "VCLEFT_swcRightPressed": pressed},
     )
 
-  def test_speed_wheel_tx_accepts_only_fixed_ticks(self):
+  def test_speed_wheel_tx_requires_fresh_idle_template_and_controls(self):
     # Clear the conservative startup Autopark assumption before testing TX.
     self._rx(self._pcm_status_msg(False, autopark_state=0))
-    self.safety.set_controls_allowed(False)
-    self.assertFalse(self._tx(self._speed_wheel_msg(1)))
     self.safety.set_controls_allowed(True)
 
-    for tick in (1, -1, 5, -5):
-      with self.subTest(tick=tick):
-        self.assertTrue(self._tx(self._speed_wheel_msg(tick)))
+    # No observed idle frame: arbitrary 0x3C2 frames must be rejected.
+    self.assertFalse(self._tx(self._speed_wheel_msg(1)))
 
+    # A real idle wheel frame establishes the only permitted frame template.
+    self.safety.set_timer(1000000)
+    self.assertEqual(1, self._rx(self._speed_wheel_msg(0)))
+    self.assertTrue(self._tx(self._speed_wheel_msg(1)))
+
+    # Enforce a minimum 250ms interval between automatic ticks.
+    self.safety.set_timer(1249999)
+    self.assertFalse(self._tx(self._speed_wheel_msg(5)))
+    self.safety.set_timer(1250000)
+    self.assertTrue(self._tx(self._speed_wheel_msg(5)))
+
+    # Preserve all template bytes except the six scroll-tick bits.
+    self.safety.set_timer(1500000)
+    self.assertFalse(self._tx(self._speed_wheel_msg(-1, pressed=1)))
+    self.assertTrue(self._tx(self._speed_wheel_msg(-1)))
+
+    # Only +/-1 and +/-5 encodings are permitted.
     for tick in (0, 2, -2, 3, -3, 4, -4, 6, -6):
+      self.safety.set_timer(self.safety.get_timer() + 250000)
       with self.subTest(tick=tick):
         self.assertFalse(self._tx(self._speed_wheel_msg(tick)))
+
+  def test_speed_wheel_tx_rejects_stale_template_and_disallowed_controls(self):
+    self._rx(self._pcm_status_msg(False, autopark_state=0))
+    self.safety.set_controls_allowed(True)
+    self.safety.set_timer(1000000)
+    self._rx(self._speed_wheel_msg(0))
+    self.safety.set_timer(2500001)
+    self.assertFalse(self._tx(self._speed_wheel_msg(1)))
+
+    self.safety.set_timer(3000000)
+    self._rx(self._speed_wheel_msg(0))
+    self.safety.set_controls_allowed(False)
+    self.assertFalse(self._tx(self._speed_wheel_msg(1)))
 
   def test_mads_screen_button_finger_count_match(self):
     """Configured finger count must match received touch-point count to register a MADS button press."""
