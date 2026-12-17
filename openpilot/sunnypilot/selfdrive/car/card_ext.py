@@ -4,6 +4,8 @@ Copyright (c) 2026-, Zeph Leggett.
 This file is part of zoompilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 """
+import time
+
 from opendbc.car import structs
 from opendbc.sunnypilot.car.stock_ecu import StockEcuState
 from openpilot.common.params import Params
@@ -29,6 +31,23 @@ class CardExt:
     self.handback = StockEcuHandBackServer(params)
 
   def update_v_cruise_post(self, CS, CS_SP) -> None:
+    # Keep Tesla's wheel-based automatic set-speed controller fed by the
+    # same validated speed-limit resolver used by longitudinal planning.
+    if getattr(self.CI.CP, "brand", "") == "tesla":
+      state = self.car_state
+      try:
+        plan = self.sm["longitudinalPlanSP"]
+        plan_valid = (self.sm.seen["longitudinalPlanSP"] and self.sm.valid["longitudinalPlanSP"] and
+                      time.monotonic() - self.sm.recv_time["longitudinalPlanSP"] <= 0.2)
+        resolver = plan.speedLimit.resolver
+        assist_enabled = bool(plan.speedLimit.assist.enabled)
+        limit_valid = bool(resolver.speedLimitValid or resolver.speedLimitLastValid)
+        target = float(resolver.speedLimitFinalLast)
+        state.tesla_speed_limit_assist_enabled = assist_enabled
+        state.update_speed_limit_target(target, plan_valid and assist_enabled and limit_valid and target > 0.0)
+      except (AttributeError, KeyError, TypeError):
+        state.tesla_speed_limit_assist_enabled = False
+        state.update_speed_limit_target(0.0, False)
     helper = self.v_cruise_helper
     # the regime the reconciler gates on, from the same messages this frame saw
     helper.update_plan_regime(self.sm['longitudinalPlanSP'], self.sm['carControlSP'])

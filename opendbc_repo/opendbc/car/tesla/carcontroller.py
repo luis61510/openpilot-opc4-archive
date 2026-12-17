@@ -11,6 +11,7 @@ from opendbc.car.tesla.teslacan import TeslaCAN
 from opendbc.car.tesla.values import CarControllerParams
 from opendbc.car.vehicle_model import VehicleModel
 from opendbc.sunnypilot.car.tesla.coop_steering import CoopSteeringCarController
+from opendbc.sunnypilot.car.tesla.speed_limit_controller import TeslaSpeedLimitController
 from opendbc.car.tesla.angle_coop_steering import TeslaAngleCoopController
 
 
@@ -32,6 +33,7 @@ class CarController(CarControllerBase, CoopSteeringCarController):
     self.lat_active = False
     self.packer = CANPacker(dbc_names[Bus.party])
     self.tesla_can = TeslaCAN(CP, self.packer)
+    self.speed_limit_controller = TeslaSpeedLimitController(CP_SP)
 
     # Vehicle model used for lateral limiting
     self.VM = VehicleModel(get_safety_CP())
@@ -86,6 +88,7 @@ class CarController(CarControllerBase, CoopSteeringCarController):
     CoopSteeringCarController.update(self, self.CP_SP)
     actuators = CC.actuators
     can_sends = []
+    can_sends.extend(self.speed_limit_controller.update(CC, CS, now_nanos))
     lat_only_mode = self._read_lat_only_mode()
     op_longitudinal = self.CP.openpilotLongitudinalControl and not lat_only_mode
 
