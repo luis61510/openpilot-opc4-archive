@@ -666,8 +666,12 @@ class TestTeslaVehicleBusSafety(TestTeslaSafetyBase):
     self.assertFalse(self._tx(self._speed_wheel_msg(-1, pressed=1)))
     self.assertTrue(self._tx(self._speed_wheel_msg(-1)))
 
+    # Both directions of the coarse and residual steps are permitted.
+    self.safety.set_timer(1750000)
+    self.assertTrue(self._tx(self._speed_wheel_msg(-5)))
+
     # Only +/-1 and +/-5 encodings are permitted.
-    timer = 1750000
+    timer = 2000000
     for tick in (0, 2, -2, 3, -3, 4, -4, 6, -6):
       self.safety.set_timer(timer)
       with self.subTest(tick=tick):
