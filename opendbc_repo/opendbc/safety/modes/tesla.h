@@ -150,7 +150,8 @@ static void tesla_latch_rising_edge(bool now, bool *prev, bool *latched, bool en
 
 static void tesla_rx_hook(const CANPacket_t *msg) {
   // Save only a real idle right-scroll frame as the template for automatic ticks.
-  if (msg_matches(msg, 0x3C2U, 1U, 8U) && ((msg->data[0] & 0x03U) == 1U) &&
+  if (tesla_auto_speed_limit && safety_setup.tesla_has_vehicle_bus &&
+      msg_matches(msg, 0x3C2U, 1U, 8U) && ((msg->data[0] & 0x03U) == 1U) &&
       ((msg->data[3] & 0x3FU) == 0U)) {
     for (uint8_t i = 0U; i < 8U; i++) {
       tesla_speed_button_rx_template[i] = msg->data[i];
@@ -304,21 +305,25 @@ static bool tesla_tx_hook(const CANPacket_t *msg) {
   // fresh, real idle vehicle frame. This prevents arbitrary 0x3C2 injection.
   if (msg->addr == 0x3C2U) {
     const uint32_t now = safety_ts;
-    const uint8_t tick = msg->data[3] & 0x3FU;
+    const bool frame_valid = msg_matches(msg, 0x3C2U, 1U, 8U);
+    const uint8_t tick = frame_valid ? (msg->data[3] & 0x3FU) : 0U;
     const bool valid_tick = (tick == 0x01U) || (tick == 0x05U) || (tick == 0x3FU) || (tick == 0x3BU);
-    bool template_matches = (msg->data[3] & 0xC0U) == (tesla_speed_button_rx_template[3] & 0xC0U);
-    for (uint8_t i = 0U; i < 8U; i++) {
-      if (i != 3U) {
-        template_matches = template_matches && (msg->data[i] == tesla_speed_button_rx_template[i]);
+    bool template_matches = frame_valid;
+    if (frame_valid) {
+      template_matches = (msg->data[3] & 0xC0U) == (tesla_speed_button_rx_template[3] & 0xC0U);
+      for (uint8_t i = 0U; i < 8U; i++) {
+        if (i != 3U) {
+          template_matches = template_matches && (msg->data[i] == tesla_speed_button_rx_template[i]);
+        }
       }
     }
     const bool template_fresh = tesla_speed_button_rx_template_valid &&
       (safety_get_ts_elapsed(now, tesla_speed_button_rx_timestamp) <= TESLA_SPEED_BUTTON_TEMPLATE_TIMEOUT_US);
     const bool rate_allowed = !tesla_speed_button_last_tx_valid ||
       (safety_get_ts_elapsed(now, tesla_speed_button_last_tx_timestamp) >= TESLA_SPEED_BUTTON_TX_INTERVAL_US);
-    const bool button_valid = msg_matches(msg, 0x3C2U, 1U, 8U) &&
-      safety_setup.tesla_has_vehicle_bus && tesla_auto_speed_limit && safety.controls_allowed &&
-      ((msg->data[0] & 0x03U) == 1U) && valid_tick && template_matches && template_fresh && rate_allowed;
+    const bool button_valid = frame_valid && safety_setup.tesla_has_vehicle_bus &&
+      tesla_auto_speed_limit && safety.controls_allowed && ((msg->data[0] & 0x03U) == 1U) &&
+      valid_tick && template_matches && template_fresh && rate_allowed;
     if (!button_valid) {
       violation = true;
     } else {
