@@ -38,21 +38,23 @@ def test_independent_traffic_radar_service_uses_the_existing_twenty_hz_slot():
   assert SERVICE_LIST["trafficRadarState"].decimation == 5
 
 
-def test_traffic_control_is_fixed_enabled_without_a_user_toggle():
+def test_traffic_control_is_fixed_enabled_and_preserves_source_parameter_defaults():
   source = trafficcontrold.build_source(FakeParams())
 
   assert source.controller.config.mode == TrafficControlMode.stopGo
   assert source.go_policy == TrafficRadarGoPolicy.active
+  assert source.controller.config.default_stop_reference == 5.0
+  assert source.controller.config.max_control_speed == pytest.approx(60.0 / 3.6)
 
 
 def test_manual_stop_reference_uses_fixed_cp_style_geometry():
-  source = trafficcontrold.build_source(FakeParams(True, reference_dm="20"))
+  source = trafficcontrold.build_source(FakeParams(reference_dm="20"))
 
   assert source.controller.config.default_stop_reference == 2.0
 
 
 def test_control_speed_setting_is_read_as_kph_and_applies_live():
-  params = FakeParams(True, max_speed_kph="60")
+  params = FakeParams(max_speed_kph="60")
   source = trafficcontrold.build_source(params)
   assert source.controller.config.max_control_speed == pytest.approx(60.0 / 3.6)
 
@@ -61,10 +63,29 @@ def test_control_speed_setting_is_read_as_kph_and_applies_live():
   assert source.controller.config.max_control_speed == pytest.approx(45.0 / 3.6)
 
 
+def test_invalid_parameter_values_use_safe_source_fallbacks():
+  source = trafficcontrold.build_source(FakeParams(reference_dm=None, max_speed_kph=None))
+
+  assert source.controller.config.default_stop_reference == 5.0
+  assert source.controller.config.max_control_speed == pytest.approx(60.0 / 3.6)
+
+
+@pytest.mark.parametrize(("reference_dm", "expected"), [("0", 2.0), ("200", 12.0)])
+def test_stop_reference_is_clamped_to_supported_geometry(reference_dm, expected):
+  source = trafficcontrold.build_source(FakeParams(reference_dm=reference_dm))
+  assert source.controller.config.default_stop_reference == expected
+
+
+@pytest.mark.parametrize(("max_speed_kph", "expected"), [("10", 20.0 / 3.6), ("200", 120.0 / 3.6)])
+def test_max_control_speed_is_clamped_to_supported_range(max_speed_kph, expected):
+  source = trafficcontrold.build_source(FakeParams(max_speed_kph=max_speed_kph))
+  assert source.controller.config.max_control_speed == pytest.approx(expected)
+
+
 def test_runtime_stop_reference_refresh_applies_when_idle_without_moving_an_active_event():
-  params = FakeParams(True)
+  params = FakeParams()
   source = trafficcontrold.build_source(params)
-  assert source.controller.stop_reference == 6.0
+  assert source.controller.stop_reference == 5.0
 
   params.reference_dm = "50"
   trafficcontrold.refresh_source_config(source, params)
@@ -146,7 +167,7 @@ def test_trafficcontrold_refreshes_runtime_settings_without_restarting(monkeypat
     def send(self, _service, _message):
       pass
 
-  params = FakeParams(True)
+  params = FakeParams()
   source = SimpleNamespace(update=lambda _sm, _now_ns: object())
   monkeypatch.setattr(trafficcontrold, "config_realtime_process", lambda *args: None)
   monkeypatch.setattr(trafficcontrold, "Params", lambda: params)
