@@ -31,8 +31,6 @@ static bool tesla_auto_speed_limit = false;
 static bool tesla_speed_button_rx_template_valid = false;
 static uint8_t tesla_speed_button_rx_template[8] = {0U};
 static uint32_t tesla_speed_button_rx_timestamp = 0U;
-static bool tesla_speed_button_last_tx_valid = false;
-static uint32_t tesla_speed_button_last_tx_timestamp = 0U;
 static const uint32_t TESLA_SPEED_BUTTON_TEMPLATE_TIMEOUT_US = 1500000U;
 static const uint32_t TESLA_SPEED_BUTTON_TX_INTERVAL_US = 250000U;
 
@@ -319,16 +317,16 @@ static bool tesla_tx_hook(const CANPacket_t *msg) {
     }
     const bool template_fresh = tesla_speed_button_rx_template_valid &&
       (safety_get_ts_elapsed(now, tesla_speed_button_rx_timestamp) <= TESLA_SPEED_BUTTON_TEMPLATE_TIMEOUT_US);
-    const bool rate_allowed = !tesla_speed_button_last_tx_valid ||
-      (safety_get_ts_elapsed(now, tesla_speed_button_last_tx_timestamp) >= TESLA_SPEED_BUTTON_TX_INTERVAL_US);
+    const bool rate_allowed = !safety.tesla_speed_button_last_tx_valid ||
+      (safety_get_ts_elapsed(now, safety.tesla_speed_button_last_tx_timestamp) >= TESLA_SPEED_BUTTON_TX_INTERVAL_US);
     const bool button_valid = frame_valid && safety_setup.tesla_has_vehicle_bus &&
       tesla_auto_speed_limit && safety.controls_allowed && !tesla_stock_in_control() &&
       ((msg->data[0] & 0x03U) == 1U) && valid_tick && template_matches && template_fresh && rate_allowed;
     if (!button_valid) {
       violation = true;
     } else {
-      tesla_speed_button_last_tx_valid = true;
-      tesla_speed_button_last_tx_timestamp = now;
+      safety.tesla_speed_button_last_tx_valid = true;
+      safety.tesla_speed_button_last_tx_timestamp = now;
     }
   }
 
@@ -513,8 +511,8 @@ static safety_config tesla_init(uint16_t param) {
   // we need to assume Autopark/Summon on startup since DI_state is a low freq msg.
   tesla_speed_button_rx_template_valid = false;
   tesla_speed_button_rx_timestamp = 0U;
-  tesla_speed_button_last_tx_valid = false;
-  tesla_speed_button_last_tx_timestamp = 0U;
+  safety.tesla_speed_button_last_tx_valid = false;
+  safety.tesla_speed_button_last_tx_timestamp = 0U;
   for (uint8_t i = 0U; i < 8U; i++) {
     tesla_speed_button_rx_template[i] = 0U;
   }
