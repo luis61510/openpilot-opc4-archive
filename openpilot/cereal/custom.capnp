@@ -459,9 +459,9 @@ struct BackupManagerSP @0xf98d843bfd7004a3 {
 
 struct CarStateSP @0xb86e6369214c01c8 {
   speedLimit @0 :Float32;
+  zoompilot @1 :CarStateZP;
   teslaRoadContext @2 :TeslaRoadContext; # Retired field retained to preserve ordinal compatibility.
   teslaTrafficControl @3 :TeslaTrafficControl;
-  zoompilot @1 :CarStateZP;
 }
 
 # Retired CarStateSP visualization data. Keep the type for schema compatibility.
