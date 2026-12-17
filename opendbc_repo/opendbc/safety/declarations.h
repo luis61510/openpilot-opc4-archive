@@ -351,6 +351,9 @@ typedef struct {
   bool tesla_stock_acc_off;
   bool tesla_op_long_standby;
   uint32_t tesla_last_op_long_standby_ts;
+  // Per-copy TX limiter state: safety_a and safety_b must make identical decisions.
+  bool tesla_speed_button_last_tx_valid;
+  uint32_t tesla_speed_button_last_tx_timestamp;
 
   bool volkswagen_set_button_prev;
   bool volkswagen_resume_button_prev;
