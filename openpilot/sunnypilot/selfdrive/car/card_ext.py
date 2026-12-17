@@ -22,6 +22,7 @@ class CardExt:
 
   def __init__(self, CP: structs.CarParams, CP_SP: structs.CarParamsSP, params: Params, sm, v_cruise_helper, CI) -> None:
     self.sm = sm
+    self.brand = CP.brand
     self.v_cruise_helper = v_cruise_helper
     # The stock ECU transition contract (opendbc/sunnypilot/car/stock_ecu.py): a controller that
     # silences a stock ECU under openpilot longitudinal exposes `stock_ecu_state`; nothing
@@ -33,7 +34,7 @@ class CardExt:
   def update_v_cruise_post(self, CS, CS_SP) -> None:
     # Keep Tesla's wheel-based automatic set-speed controller fed by the
     # same validated speed-limit resolver used by longitudinal planning.
-    if getattr(self.CI.CP, "brand", "") == "tesla":
+    if self.brand == "tesla":
       state = self.car_state
       try:
         plan = self.sm["longitudinalPlanSP"]
