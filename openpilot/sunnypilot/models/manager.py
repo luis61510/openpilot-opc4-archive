@@ -158,7 +158,9 @@ class ModelManagerSP:
     self._block_size = 128 * 1000  # 128 KB network read blocks
     self._download_start_times: dict[str, float] = {}  # Track start time per model
     self._download_ref: bytes | str | None = None
-    self._big_files_checked: set[str] = set()  # refs whose files were looked for with a chestnut fitted
+    self._big_files_checked: set[str] = set()  # refs whose files passed local verification
+    self._big_download_retry_at: dict[str, float] = {}
+    self._big_download_failures: dict[str, int] = {}
     # the manager stops mid-download when the comma goes onroad, so start with both alerts down
     self._chestnut_alerts: dict[str, bool | None] = dict.fromkeys(CHESTNUT_ALERTS)
     for name in CHESTNUT_ALERTS:
@@ -441,16 +443,21 @@ class ModelManagerSP:
     ref = raw.get("ref") if isinstance(raw, dict) else DEFAULT_BIG_MODEL_REF
     if ref in self._big_files_checked:
       return   # the raw ref first: parsing the slot every tick is not worth a set lookup
+    if time.monotonic() < self._big_download_retry_at.get(ref, 0):
+      return
     if ref == DEFAULT_BIG_MODEL_REF and not isinstance(raw, dict):
       if not any(bundle.ref == ref for bundle in self.source_models.get("chestnut", [])):
         return  # the catalog has not loaded yet
       bundle = None
     elif (bundle := get_selected_bundle(self.params, "chestnut")) is None or not bundle.models:
       return
-    self._big_files_checked.add(ref)
-    if bundle is None or not _bundle_is_valid_locally(bundle):
-      cloudlog.warning(f"Fetching the files of the big model {bundle.displayName if bundle else 'Default'} for the chestnut")
-      self.params.put("ModelManager_DownloadRef", ref)
+    if bundle is not None and _bundle_is_valid_locally(bundle):
+      self._big_files_checked.add(ref)
+      self._big_download_failures.pop(ref, None)
+      self._big_download_retry_at.pop(ref, None)
+      return
+    cloudlog.warning(f"Fetching the files of the big model {bundle.displayName if bundle else 'Default'} for the chestnut")
+    self.params.put("ModelManager_DownloadRef", ref)
 
   def _update_missing_alert(self) -> None:
     # nothing the chestnut can run: offline, or a download that failed until the next drive
@@ -472,6 +479,12 @@ class ModelManagerSP:
         other = self.model_fetcher.big_cache.for_hardware(self.chestnut_present) if big_models else {}
         old_pick = next((b for b in other.get("bundles", []) if b.get("ref") == ref_to_download), None)
         if old_pick is None:
+          # Keep the request while catalogs are unavailable; clear it only when both
+          # catalogs are populated and the requested ref is confirmed stale.
+          if all(self.source_models.get(name) for name in ModelFetcher.MODEL_SOURCES):
+            cloudlog.warning(f"Discarding stale model download request: {ref_to_download}")
+            self._download_ref = ref_to_download
+            self._release_download_ref()
           return
         replacement = max((b for b in big_models if b.internalName == old_pick.get("short_name")
                            or b.displayName == old_pick.get("display_name")), key=lambda b: b.index, default=None)
@@ -485,8 +498,19 @@ class ModelManagerSP:
       self._download_ref = ref_to_download
       try:
         self.download(model_to_download, Paths.model_root(), source)
+        if source == "chestnut":
+          self._big_files_checked.add(model_to_download.ref)
+          self._big_download_failures.pop(model_to_download.ref, None)
+          self._big_download_retry_at.pop(model_to_download.ref, None)
       except Exception as e:
         cloudlog.exception(e)
+        if source == "chestnut":
+          failed_ref = model_to_download.ref
+          failures = self._big_download_failures.get(failed_ref, 0) + 1
+          self._big_download_failures[failed_ref] = failures
+          delay = min(300, 15 * (2 ** min(failures - 1, 5)))
+          self._big_download_retry_at[failed_ref] = time.monotonic() + delay
+          cloudlog.warning(f"Big-model download for {failed_ref} will retry in {delay}s")
       finally:
         self._release_download_ref()
         self.selected_bundle = None
