@@ -10,7 +10,6 @@ import numpy as np
 from openpilot.cereal import log
 from openpilot.selfdrive.car.cruise import V_CRUISE_UNSET
 from openpilot.selfdrive.modeld.constants import ModelConstants
-from openpilot.sunnypilot.selfdrive.traffic_control import TRAFFIC_SIGNAL_CONTROL_PARAM
 from openpilot.sunnypilot.selfdrive.traffic_control.controller import (
   STOP_EVIDENCE_LOSS_GRACE_S,
   TrafficControlMode,
@@ -932,7 +931,9 @@ class FinalPlanArbitrator:
     target.stopDirectionUnknown = diagnostics.stop_direction_unknown
 
 
-def create_final_plan_arbitrator(CP, params) -> FinalPlanArbitrator | None:
-  if CP.brand != "tesla" or not params.get_bool(TRAFFIC_SIGNAL_CONTROL_PARAM):
+def create_final_plan_arbitrator(CP, params=None) -> FinalPlanArbitrator | None:
+  # Traffic control is fixed enabled on Tesla in this branch; the legacy
+  # user-facing enable parameter was intentionally removed.
+  if CP.brand != "tesla":
     return None
   return FinalPlanArbitrator(CP)
