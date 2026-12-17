@@ -322,8 +322,8 @@ static bool tesla_tx_hook(const CANPacket_t *msg) {
     const bool rate_allowed = !tesla_speed_button_last_tx_valid ||
       (safety_get_ts_elapsed(now, tesla_speed_button_last_tx_timestamp) >= TESLA_SPEED_BUTTON_TX_INTERVAL_US);
     const bool button_valid = frame_valid && safety_setup.tesla_has_vehicle_bus &&
-      tesla_auto_speed_limit && safety.controls_allowed && ((msg->data[0] & 0x03U) == 1U) &&
-      valid_tick && template_matches && template_fresh && rate_allowed;
+      tesla_auto_speed_limit && safety.controls_allowed && !tesla_stock_in_control() &&
+      ((msg->data[0] & 0x03U) == 1U) && valid_tick && template_matches && template_fresh && rate_allowed;
     if (!button_valid) {
       violation = true;
     } else {
