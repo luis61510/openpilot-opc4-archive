@@ -3,15 +3,17 @@ from types import SimpleNamespace
 from opendbc.sunnypilot.car.tesla.speed_limit_controller import TeslaSpeedLimitController, create_speed_wheel_frame
 
 
-def test_fixed_speed_wheel_ticks_are_only_plus_or_minus_five():
+def test_speed_wheel_frame_supports_coarse_five_and_fine_one_ticks():
   template = bytes((1, 0, 0, 0, 0, 0, 0, 0))
   assert create_speed_wheel_frame(template, 5)[3] == 5
   assert create_speed_wheel_frame(template, -5)[3] == 0x3B
+  assert create_speed_wheel_frame(template, 1)[3] == 1
+  assert create_speed_wheel_frame(template, -1)[3] == 0x3F
 
 
-def test_fixed_speed_wheel_rejects_one_and_four_unit_ticks():
+def test_speed_wheel_frame_rejects_non_supported_ticks():
   template = bytes((1, 0, 0, 0, 0, 0, 0, 0))
-  for tick in (-4, -1, 1, 4):
+  for tick in (-4, -2, 0, 2, 4):
     try:
       create_speed_wheel_frame(template, tick)
     except ValueError:
@@ -45,11 +47,14 @@ def _controller_sends(current_kph, target_kph):
   return controller.update(car_control, car_state, now_ns)
 
 
-def test_fixed_step_does_not_send_when_residual_is_smaller_than_five():
-  assert _controller_sends(100, 103) == []
+def test_residual_gap_uses_single_unit_ticks_instead_of_stalling():
+  up = _controller_sends(100, 103)
+  down = _controller_sends(100, 97)
+  assert len(up) == 1 and up[0].dat[3] == 1
+  assert len(down) == 1 and down[0].dat[3] == 0x3F
 
 
-def test_fixed_step_sends_exactly_plus_or_minus_five():
+def test_gaps_of_five_or_more_use_five_unit_ticks():
   up = _controller_sends(100, 105)
   down = _controller_sends(100, 95)
   assert len(up) == 1 and up[0].dat[3] == 5

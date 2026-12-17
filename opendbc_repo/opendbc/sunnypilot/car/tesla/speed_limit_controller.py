@@ -16,8 +16,8 @@ MPH_TO_MS = 0.44704
 def create_speed_wheel_frame(template: bytes, tick: int) -> bytes:
   if len(template) != 8 or (template[0] & 0x03) != 1 or (template[3] & 0x3F) != 0:
     raise ValueError("Tesla speed-wheel template must be an idle 0x3C2 mux-1 frame")
-  if tick not in (-5, 5):
-    raise ValueError("Tesla speed-wheel tick must be exactly -5 or +5")
+  if tick not in (-5, -1, 1, 5):
+    raise ValueError("Tesla speed-wheel tick must be -5, -1, +1 or +5")
 
   data = bytearray(template)
   data[3] = (data[3] & 0xC0) | (tick & 0x3F)
@@ -115,7 +115,7 @@ class TeslaSpeedLimitController:
     elif manual_changed and manual_eligible and not sp_started and not assist_started:
       self.manual_resume_feedback_guard_until_nanos = 0
       if not self.manual_override_active:
-      self.manual_override_active = True
+        self.manual_override_active = True
       self._reset_pending()
 
     # Observe physical gestures even while transmission is gated. AP owns the
@@ -205,12 +205,11 @@ class TeslaSpeedLimitController:
     if template is None or now_nanos - template_nanos > TEMPLATE_MAX_AGE_NS:
       return []
 
-    # Fixed Tesla wheel increment: only transmit a complete five-unit tick.
-    # Never fall back to +/-1 for a residual gap smaller than five.
-    if abs(self.remaining_steps) < 5:
-      return []
+    # Use coarse +/-5 ticks for gaps of at least five units, then fine +/-1
+    # ticks to close the final residual without overshooting the target.
     direction = 1 if self.remaining_steps > 0 else -1
-    data = create_speed_wheel_frame(template, direction * 5)
+    tick = direction * (5 if abs(self.remaining_steps) >= 5 else 1)
+    data = create_speed_wheel_frame(template, tick)
     self.last_tx_nanos = now_nanos
     self.pending_since_nanos = now_nanos
     self.pending_direction = direction
