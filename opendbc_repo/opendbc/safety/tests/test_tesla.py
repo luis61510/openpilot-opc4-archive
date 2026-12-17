@@ -623,7 +623,7 @@ class TestTeslaVehicleBusSafety(TestTeslaSafetyBase):
     return self.packer_adas.make_can_msg_safety("UI_status2", CANBUS.vehicle, values)
 
   def _ignore_frequency_check_msgs(self):
-    return [self._das_status_msg(), self._lkas_button_msg(False)]
+    return [self._das_status_msg(), self._lkas_button_msg(False), self._speed_wheel_msg(0)]
 
   def _set_mads_screen_button_config(self, finger_flag):
     param_sp = TeslaSafetyFlagsSP.HAS_VEHICLE_BUS
