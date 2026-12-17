@@ -26,6 +26,7 @@ ACTIVE_BUNDLE_KEYS = {
   "chestnut": "ModelManager_ActiveBundleChestnut",
 }
 _LAST_VALIDATED_RAW: dict[str, dict | None] = {}
+_VERIFIED_FILE_CACHE: dict[str, tuple[int, int, str, bool]] = {}
 
 
 def _compute_hash(file_path: str) -> str | None:
@@ -42,8 +43,21 @@ async def verify_file(file_path: str, expected_hash: str) -> bool:
 
 
 def _verify_file(file_path: str, expected_hash: str) -> bool:
+  if not expected_hash:
+    return False
+  try:
+    stat = os.stat(file_path)
+  except OSError:
+    _VERIFIED_FILE_CACHE.pop(file_path, None)
+    return False
+  signature = (stat.st_size, stat.st_mtime_ns, expected_hash.lower())
+  cached = _VERIFIED_FILE_CACHE.get(file_path)
+  if cached is not None and cached[:3] == signature:
+    return cached[3]
   file_hash = _compute_hash(file_path)
-  return file_hash == expected_hash.lower() if file_hash else False
+  valid = file_hash == expected_hash.lower() if file_hash else False
+  _VERIFIED_FILE_CACHE[file_path] = (*signature, valid)
+  return valid
 
 
 def is_bundle_version_compatible(bundle: dict) -> bool:
@@ -138,11 +152,9 @@ def get_active_bundle(params: Params | None = None, *, chestnut: bool | None = N
 
 
 def _big_files_ready(params: Params, bundle: custom.ModelManagerSP.ModelBundle) -> bool:
-  """A chestnut pick whose files are not all here, or are being fetched again,
-  is not run until the manager has them (ModelManagerSP._fetch_big_model_files):
-  stock modeld drives meanwhile, on the small model where the built-in big pkl is
-  left out (zoompilot). Upstream resets the pick instead; keeping it loses nothing. Existence only:
-  this is asked every manager tick, and the manager hashes them once per ref."""
+  """A Chestnut pick is runnable only when every required artifact has passed SHA256.
+  Verification is cached by file size, mtime and expected digest, so manager ticks do
+  not repeatedly hash multi-gigabyte model files; a changed/replaced file is rechecked."""
   downloading = params.get("ModelManager_DownloadRef")
   if isinstance(downloading, bytes):
     downloading = downloading.decode()
@@ -150,7 +162,7 @@ def _big_files_ready(params: Params, bundle: custom.ModelManagerSP.ModelBundle) 
     return False
   model_root = Paths.model_root()
   artifacts = _bundle_artifacts(bundle)
-  return bool(artifacts) and all(os.path.isfile(os.path.join(model_root, name)) for name, _ in artifacts)
+  return bool(artifacts) and all(_verify_file(os.path.join(model_root, name), digest) for name, digest in artifacts)
 
 
 def resolve_bundle_by_ref(
