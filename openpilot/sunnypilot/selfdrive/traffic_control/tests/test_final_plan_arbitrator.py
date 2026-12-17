@@ -2231,16 +2231,16 @@ def test_publish_sink_forwards_unrelated_services_unchanged():
   assert sent == [("driverAssistance", message)]
 
 
-def test_disabled_or_non_tesla_sessions_do_not_create_an_arbitrator():
-  params = ns(get_bool=lambda key: False)
-  assert create_final_plan_arbitrator(ns(brand="tesla", longitudinalActuatorDelay=0.2), params) is None
+def test_traffic_control_is_fixed_enabled_for_tesla_only():
+  disabled_legacy_param = ns(get_bool=lambda key: False)
+  tesla = ns(brand="tesla", longitudinalActuatorDelay=0.2)
+  toyota = ns(brand="toyota", longitudinalActuatorDelay=0.2)
 
-  enabled = ns(get_bool=lambda key: True)
-  assert create_final_plan_arbitrator(ns(brand="toyota", longitudinalActuatorDelay=0.2), enabled) is None
-  assert isinstance(
-    create_final_plan_arbitrator(ns(brand="tesla", longitudinalActuatorDelay=0.2), enabled),
-    FinalPlanArbitrator,
-  )
+  # The legacy enable parameter is ignored: this branch keeps Tesla traffic
+  # control fixed enabled and does not expose a user toggle.
+  assert isinstance(create_final_plan_arbitrator(tesla, disabled_legacy_param), FinalPlanArbitrator)
+  assert isinstance(create_final_plan_arbitrator(tesla), FinalPlanArbitrator)
+  assert create_final_plan_arbitrator(toyota, disabled_legacy_param) is None
 
 
 def test_plan_sp_schema_records_base_final_and_start_diagnostics():
