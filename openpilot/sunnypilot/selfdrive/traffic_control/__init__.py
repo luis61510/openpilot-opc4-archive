@@ -2,9 +2,6 @@
 from openpilot.sunnypilot.selfdrive.traffic_control.controller import TrafficControlMode
 
 
-TRAFFIC_SIGNAL_CONTROL_PARAM = "TeslaTrafficSignalControlEnabled"
-
-
 def planner_session_is_active(sm) -> bool:
   """Fail closed if the UI cannot prove plannerd is stopped."""
   known = bool(sm.seen["deviceState"] and sm.alive["deviceState"] and sm.valid["deviceState"])
@@ -12,5 +9,5 @@ def planner_session_is_active(sm) -> bool:
 
 
 __all__ = (
-  "TRAFFIC_SIGNAL_CONTROL_PARAM", "TrafficControlMode", "planner_session_is_active",
+  "TrafficControlMode", "planner_session_is_active",
 )

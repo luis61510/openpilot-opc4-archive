@@ -19,11 +19,6 @@ class TeslaSettings(BrandSettings):
   def __init__(self):
     super().__init__()
     self.coop_steering_toggle = toggle_item_sp(tr("Cooperative Steering (Beta)"), "", param="TeslaCoopSteering")
-    self.traffic_control_toggle = toggle_item_sp(
-      tr("Tesla Traffic Light Control"),
-      tr("Automatically decelerate for red lights, hold at the stop line, confirm green, and resume when safe."),
-      param="TeslaTrafficSignalControlEnabled",
-    )
     self.mads_screen_button = multiple_button_item_sp(
       title=lambda: tr("MADS Screen Activation"),
       description="",
@@ -31,7 +26,7 @@ class TeslaSettings(BrandSettings):
       param="TeslaMadsScreenButton",
       inline=False,
     )
-    self.items = [self.coop_steering_toggle, self.traffic_control_toggle, self.mads_screen_button]
+    self.items = [self.coop_steering_toggle, self.mads_screen_button]
 
   def update_settings(self):
     is_metric = ui_state.is_metric
@@ -51,11 +46,6 @@ class TeslaSettings(BrandSettings):
 
     if not ui_state.is_offroad():
       coop_steering_desc = f"<b>{coop_steering_disabled_msg}</b><br><br>{coop_steering_desc}"
-
-    self.traffic_control_toggle.set_description(
-      tr("Automatically controls red-light stopping and green-light restart. Enable only when you are ready to supervise the complete stop-and-go behavior.")
-    )
-    self.traffic_control_toggle.action_item.set_enabled(ui_state.is_offroad())
 
     self.coop_steering_toggle.set_description(coop_steering_desc)
     self.coop_steering_toggle.action_item.set_enabled(ui_state.is_offroad())

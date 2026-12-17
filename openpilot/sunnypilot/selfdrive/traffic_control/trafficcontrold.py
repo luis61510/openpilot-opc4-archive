@@ -5,7 +5,6 @@ import numpy as np
 import openpilot.cereal.messaging as messaging
 from openpilot.common.params import Params
 from openpilot.common.realtime import Priority, config_realtime_process
-from openpilot.sunnypilot.selfdrive.traffic_control import TRAFFIC_SIGNAL_CONTROL_PARAM
 from openpilot.sunnypilot.selfdrive.traffic_control.controller import TrafficControlConfig, TrafficControlMode
 from openpilot.sunnypilot.selfdrive.traffic_control.radar_state import (
   TrafficRadarGoPolicy,
@@ -24,7 +23,7 @@ def read_source_config(params: Params) -> tuple[TrafficControlConfig, TrafficRad
     max_control_speed = float(np.clip(float(max_speed_kph), 20.0, 120.0)) / 3.6
   except (TypeError, ValueError):
     max_control_speed = 60.0 / 3.6
-  control_enabled = params.get_bool(TRAFFIC_SIGNAL_CONTROL_PARAM)
+  control_enabled = True  # Fixed enabled, matching the requested source-branch behavior.
   config = TrafficControlConfig(
     # Disabled clears controller evidence instead of running counterfactual
     # Observe sessions. Raw Tesla CAN diagnostics are produced independently.
