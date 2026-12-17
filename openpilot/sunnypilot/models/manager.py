@@ -430,11 +430,9 @@ class ModelManagerSP:
     files (_download_bundle), validation never resets the slot over missing
     files (helpers.validate_active_bundles), and here they are fetched once a
     chestnut has been fitted (now or on an earlier drive: ChestnutSeen), or
-    again if they went missing. An empty slot fetches the Default bundle:
-    zoompilot installs leave the built-in pkl out (.lfsconfig), so stock modeld
-    would drive the small model. Once per ref per process, so a download that
-    keeps failing does not spin; online only, so the once is not spent on a
-    comma with no network."""
+    again if they went missing. An empty slot fetches the Default bundle.
+    Failed downloads retry with bounded backoff; successful refs are checked only
+    once per process. Online-only avoids consuming retries without a network."""
     if not self.chestnut_owner or not self.online:
       return
     if self.params.get("ModelManager_DownloadRef") is not None:
