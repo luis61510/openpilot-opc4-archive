@@ -107,6 +107,7 @@ _services: dict[str, tuple] = {
   "livestreamWideRoadEncodeData": (False, 20., None, QueueSize.MEDIUM),
   "livestreamNarrowRoadEncodeData": (False, 20., None, QueueSize.MEDIUM),
   "livestreamCabinEncodeData": (False, 20., None, QueueSize.MEDIUM),
+  "trafficRadarState": (True, 20., 5, QueueSize.SMALL),
   "customReservedRawData0": (True, 0.),
   "customReserved19": (True, 4., 1),  # liveTorqueParametersSP, published by torqued_ext
 }

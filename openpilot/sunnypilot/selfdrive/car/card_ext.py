@@ -10,6 +10,9 @@ from opendbc.car import structs
 from opendbc.sunnypilot.car.stock_ecu import StockEcuState
 from openpilot.common.params import Params
 from openpilot.sunnypilot.selfdrive.car.stock_ecu_handback import StockEcuHandBackServer
+from openpilot.sunnypilot.selfdrive.traffic_control.tesla_observer import (
+  TeslaTrafficControlObserver, publish_tesla_traffic_control,
+)
 
 
 class CardExt:
@@ -23,6 +26,7 @@ class CardExt:
   def __init__(self, CP: structs.CarParams, CP_SP: structs.CarParamsSP, params: Params, sm, v_cruise_helper, CI) -> None:
     self.sm = sm
     self.brand = CP.brand
+    self.traffic_control_observer = TeslaTrafficControlObserver() if self.brand == 'tesla' else None
     self.v_cruise_helper = v_cruise_helper
     # The stock ECU transition contract (opendbc/sunnypilot/car/stock_ecu.py): a controller that
     # silences a stock ECU under openpilot longitudinal exposes `stock_ecu_state`; nothing
@@ -30,6 +34,13 @@ class CardExt:
     self.controller = CI.CC
     self.car_state = CI.CS
     self.handback = StockEcuHandBackServer(params)
+
+  def observe_traffic_can(self, can_list, CS_SP) -> None:
+    if self.traffic_control_observer is None:
+      return
+    now_ns = time.monotonic_ns()
+    self.traffic_control_observer.update(can_list, now_ns)
+    publish_tesla_traffic_control(CS_SP, self.traffic_control_observer.snapshot(now_ns))
 
   def update_v_cruise_post(self, CS, CS_SP) -> None:
     # Keep Tesla's wheel-based automatic set-speed controller fed by the
