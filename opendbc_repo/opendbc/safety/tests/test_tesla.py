@@ -645,6 +645,8 @@ class TestTeslaVehicleBusSafety(TestTeslaSafetyBase):
   def test_speed_wheel_tx_accepts_only_fixed_ticks(self):
     # Clear the conservative startup Autopark assumption before testing TX.
     self._rx(self._pcm_status_msg(False, autopark_state=0))
+    self.safety.set_controls_allowed(False)
+    self.assertFalse(self._tx(self._speed_wheel_msg(1)))
     self.safety.set_controls_allowed(True)
 
     for tick in (1, -1, 5, -5):
