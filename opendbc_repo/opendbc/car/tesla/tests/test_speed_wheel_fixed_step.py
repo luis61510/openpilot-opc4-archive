@@ -59,3 +59,48 @@ def test_gaps_of_five_or_more_use_five_unit_ticks():
   down = _controller_sends(100, 95)
   assert len(up) == 1 and up[0].dat[3] == 5
   assert len(down) == 1 and down[0].dat[3] == 0x3B
+
+def test_controller_waits_for_speed_feedback_before_each_next_tick():
+  controller = TeslaSpeedLimitController(SimpleNamespace(flags=0))
+  controller.sp_enabled_prev = True
+  controller.assist_enabled_prev = True
+  controller.planned_target_display = 113
+  controller.target_stabilizing = False
+  now_ns = 10_000_000_000
+
+  car_state = SimpleNamespace(
+    tesla_manual_speed_adjustment_counter=0,
+    tesla_speed_auto_resume_gesture_counter=0,
+    tesla_speed_limit_assist_enabled=True,
+    tesla_speed_limit_target_valid=True,
+    tesla_speed_limit_target=113 / 3.6,
+    tesla_speed_units="KPH",
+    tesla_autopilot_active=False,
+    tesla_speed_button_template=bytes((1, 0, 0, 0, 0, 0, 0, 0)),
+    tesla_speed_button_template_nanos=now_ns,
+    out=SimpleNamespace(
+      brakePressed=False,
+      cruiseState=SimpleNamespace(enabled=True, speedCluster=100 / 3.6),
+    ),
+  )
+  car_control = SimpleNamespace(enabled=True, cruiseControl=SimpleNamespace(cancel=False))
+
+  first = controller.update(car_control, car_state, now_ns)
+  assert len(first) == 1
+  assert first[0].address == 0x3C2 and first[0].src == 1
+  assert first[0].dat[3] == 5
+
+  # No vehicle speed feedback yet: never send a second press.
+  assert controller.update(car_control, car_state, now_ns + 600_000_000) == []
+
+  # The cluster set speed moved by five; only now may the next press be sent.
+  car_state.out.cruiseState.speedCluster = 105 / 3.6
+  second = controller.update(car_control, car_state, now_ns + 700_000_000)
+  assert len(second) == 1 and second[0].dat[3] == 5
+
+  car_state.out.cruiseState.speedCluster = 110 / 3.6
+  third = controller.update(car_control, car_state, now_ns + 1_300_000_000)
+  assert len(third) == 1 and third[0].dat[3] == 1
+
+  car_state.out.cruiseState.speedCluster = 113 / 3.6
+  assert controller.update(car_control, car_state, now_ns + 1_900_000_000) == []
