@@ -606,6 +606,7 @@ class TestTeslaIgnition(common.SafetyTestBase):
 class TestTeslaVehicleBusSafety(TestTeslaSafetyBase):
 
   LONGITUDINAL = False
+  TX_MSGS = [*TestTeslaSafetyBase.TX_MSGS, [0x3C2, 1]]
 
   def setUp(self):
     super().setUp()
@@ -634,6 +635,24 @@ class TestTeslaVehicleBusSafety(TestTeslaSafetyBase):
 
   def _touch_points_msg(self, touch_points):
     return self.packer_adas.make_can_msg_safety("UI_status2", CANBUS.vehicle, {"UI_activeTouchPoints": touch_points})
+
+  def _speed_wheel_msg(self, tick):
+    return self.packer_adas.make_can_msg_safety(
+      "VCLEFT_switchStatus", CANBUS.vehicle, {"VCLEFT_swcRightScrollTicks": tick},
+    )
+
+  def test_speed_wheel_tx_accepts_only_fixed_ticks(self):
+    # Clear the conservative startup Autopark assumption before testing TX.
+    self._rx(self._pcm_status_msg(False, autopark_state=0))
+    self.safety.set_controls_allowed(True)
+
+    for tick in (1, -1, 5, -5):
+      with self.subTest(tick=tick):
+        self.assertTrue(self._tx(self._speed_wheel_msg(tick)))
+
+    for tick in (0, 2, -2, 3, -3, 4, -4, 6, -6):
+      with self.subTest(tick=tick):
+        self.assertFalse(self._tx(self._speed_wheel_msg(tick)))
 
   def test_mads_screen_button_finger_count_match(self):
     """Configured finger count must match received touch-point count to register a MADS button press."""

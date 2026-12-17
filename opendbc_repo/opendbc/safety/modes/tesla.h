@@ -279,6 +279,18 @@ static bool tesla_tx_hook(const CANPacket_t *msg) {
   bool tx = true;
   bool violation = false;
 
+  // The Tesla set-speed scroll wheel is a separate vehicle-bus frame. Permit only
+  // the four fixed signed ticks emitted by TeslaSpeedLimitController, and only
+  // when the vehicle bus was fingerprinted and cruise controls are allowed.
+  if (msg->addr == 0x3C2U) {
+    const uint8_t tick = msg->data[3] & 0x3FU;
+    const bool valid_tick = (tick == 0x01U) || (tick == 0x05U) || (tick == 0x3FU) || (tick == 0x3BU);
+    if (!msg_matches(msg, 0x3C2U, 1U, 8U) || !safety_setup.tesla_has_vehicle_bus ||
+        ((msg->data[0] & 0x03U) != 1U) || !valid_tick || !safety.controls_allowed) {
+      violation = true;
+    }
+  }
+
   // Never transmit any OP control frames while stock Autopark, Summon, EAP, or LKAS is active
   if (tesla_stock_in_control()) {
     violation = true;
@@ -419,12 +431,14 @@ static safety_config tesla_init(uint16_t param) {
     {0x488, 0, 4, .check_relay = true, .disable_static_blocking = true},   // DAS_steeringControl
     {0x2b9, 0, 8, .check_relay = false},                                   // DAS_control (for cancel)
     {0x27D, 0, 3, .check_relay = true, .disable_static_blocking = true},   // APS_eacMonitor
+    {0x3C2, 1, 8, .check_relay = false},                                   // VCLEFT_switchStatus speed-wheel ticks
   };
 
   static const CanMsg TESLA_M3_Y_LONG_TX_MSGS[] = {
     {0x488, 0, 4, .check_relay = true, .disable_static_blocking = true},  // DAS_steeringControl
     {0x2b9, 0, 8, .check_relay = true, .disable_static_blocking = true},  // DAS_control
     {0x27D, 0, 3, .check_relay = true, .disable_static_blocking = true},  // APS_eacMonitor
+    {0x3C2, 1, 8, .check_relay = false},                                  // VCLEFT_switchStatus speed-wheel ticks
   };
 
   const uint16_t TESLA_FLAG_FSD_14 = 2;
