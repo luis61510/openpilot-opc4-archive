@@ -81,8 +81,9 @@ def _bundle_artifacts(bundle: custom.ModelManagerSP.ModelBundle) -> list[tuple[s
 
 def _bundle_is_valid_locally(bundle: custom.ModelManagerSP.ModelBundle) -> bool:
   model_root = Paths.model_root()
-  return all(_verify_file(os.path.join(model_root, file_name), expected_hash)
-             for file_name, expected_hash in _bundle_artifacts(bundle))
+  artifacts = _bundle_artifacts(bundle)
+  return bool(artifacts) and all(_verify_file(os.path.join(model_root, file_name), expected_hash)
+                                 for file_name, expected_hash in artifacts)
 
 
 def _matching_bundle(active_bundle: custom.ModelManagerSP.ModelBundle,
