@@ -1,5 +1,4 @@
 from opendbc.car.can_definitions import CanData
-from opendbc.sunnypilot.car.tesla.dynamic_acc_debug import log_dynamic_acc
 
 
 SWITCH_STATUS_ADDRESS = 0x3C2
@@ -56,7 +55,6 @@ class TeslaSpeedLimitController:
   def _clear_manual_override(self, reason: str) -> None:
     if self.manual_override_active:
       self.manual_override_active = False
-      log_dynamic_acc("speed_limit_controller", "manual_speed_override_cleared", reason=reason)
 
   def _reset(self) -> None:
     # Target loss, braking and AP gating must not clear driver override.
@@ -117,7 +115,6 @@ class TeslaSpeedLimitController:
     elif manual_changed and manual_eligible and not sp_started and not assist_started:
       self.manual_resume_feedback_guard_until_nanos = 0
       if not self.manual_override_active:
-        log_dynamic_acc("speed_limit_controller", "manual_speed_override")
       self.manual_override_active = True
       self._reset_pending()
 
@@ -162,8 +159,6 @@ class TeslaSpeedLimitController:
     self.last_current_display = current_display
     if external_speed_change and not self.manual_override_active:
       self.manual_override_active = True
-      log_dynamic_acc("speed_limit_controller", "manual_speed_override", current_display=current_display,
-                      target_display=target_display, reason="external_max_change")
 
     if self.manual_override_active:
       self.remaining_steps = 0
