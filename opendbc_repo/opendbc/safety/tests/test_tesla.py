@@ -667,10 +667,12 @@ class TestTeslaVehicleBusSafety(TestTeslaSafetyBase):
     self.assertTrue(self._tx(self._speed_wheel_msg(-1)))
 
     # Only +/-1 and +/-5 encodings are permitted.
+    timer = 1750000
     for tick in (0, 2, -2, 3, -3, 4, -4, 6, -6):
-      self.safety.set_timer(self.safety.get_timer() + 250000)
+      self.safety.set_timer(timer)
       with self.subTest(tick=tick):
         self.assertFalse(self._tx(self._speed_wheel_msg(tick)))
+      timer += 250000
 
   def test_speed_wheel_tx_rejects_stale_template_and_disallowed_controls(self):
     self._rx(self._pcm_status_msg(False, autopark_state=0))
