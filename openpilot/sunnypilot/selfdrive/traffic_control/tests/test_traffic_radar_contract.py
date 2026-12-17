@@ -10,8 +10,7 @@ from openpilot.sunnypilot.selfdrive.traffic_control.radar_state import TrafficRa
 
 
 class FakeParams:
-  def __init__(self, enabled, reference_dm="60", max_speed_kph="60"):
-    self.enabled = enabled
+  def __init__(self, reference_dm="50", max_speed_kph="60"):
     self.reference_dm = reference_dm
     self.max_speed_kph = max_speed_kph
 
@@ -22,11 +21,6 @@ class FakeParams:
     if key == "TeslaTrafficControlMaxSpeed":
       return self.max_speed_kph
     return None
-
-  def get_bool(self, key):
-    if key == "TeslaTrafficSignalControlEnabled":
-      return self.enabled
-    return False
 
 
 def test_independent_traffic_radar_service_uses_the_existing_twenty_hz_slot():
@@ -44,55 +38,11 @@ def test_independent_traffic_radar_service_uses_the_existing_twenty_hz_slot():
   assert SERVICE_LIST["trafficRadarState"].decimation == 5
 
 
-def test_user_switch_maps_off_to_disabled_and_on_to_stop_go():
-  disabled = trafficcontrold.build_source(FakeParams(False))
-  active = trafficcontrold.build_source(FakeParams(True))
+def test_traffic_control_is_fixed_enabled_without_a_user_toggle():
+  source = trafficcontrold.build_source(FakeParams())
 
-  assert disabled.controller.config.mode == TrafficControlMode.off
-  assert disabled.go_policy == TrafficRadarGoPolicy.passive
-  assert active.controller.config.mode == TrafficControlMode.stopGo
-  assert active.go_policy == TrafficRadarGoPolicy.active
-
-
-def test_disabled_source_does_not_compute_stop_candidates_but_keeps_raw_distance():
-  from openpilot.sunnypilot.selfdrive.traffic_control.tests.test_radar_state import red_light_sm
-  source = trafficcontrold.build_source(FakeParams(False))
-  sm = red_light_sm()
-  for now_ns in range(100_000_000, 1_100_000_000, 100_000_000):
-    sm["carStateSP"].teslaTrafficControl.frameMonoTime = now_ns
-    target = source.update(sm, now_ns).trafficRadarState
-    assert target.mode == int(TrafficControlMode.off)
-    assert target.phase == int(TrafficControlPhase.off)
-    assert not target.targetPresent
-    assert not target.controlAllowed
-    assert not target.plannerStartRequested
-    assert target.stopSessionId == 0
-    assert target.rawDistance == sm["carStateSP"].teslaTrafficControl.distance
-
-
-def test_disabling_clears_session_and_reenabling_requires_new_confirmation():
-  from openpilot.sunnypilot.selfdrive.traffic_control.tests.test_radar_state import red_light_sm
-  params = FakeParams(True)
-  source = trafficcontrold.build_source(params)
-  sm = red_light_sm()
-  for now_ns in range(100_000_000, 1_100_000_000, 100_000_000):
-    sm["carStateSP"].teslaTrafficControl.frameMonoTime = now_ns
-    target = source.update(sm, now_ns).trafficRadarState
-  assert target.stopSessionId > 0 and target.controlAllowed
-
-  params.enabled = False
-  trafficcontrold.refresh_source_config(source, params)
-  assert source.controller.stop_session_id == 0
-  sm["carStateSP"].teslaTrafficControl.frameMonoTime = 1_100_000_000
-  target = source.update(sm, 1_100_000_000).trafficRadarState
-  assert target.mode == 0 and target.stopSessionId == 0 and not target.controlAllowed
-
-  params.enabled = True
-  trafficcontrold.refresh_source_config(source, params)
-  sm["carStateSP"].teslaTrafficControl.frameMonoTime = 1_200_000_000
-  target = source.update(sm, 1_200_000_000).trafficRadarState
-  assert target.phase == int(TrafficControlPhase.redCandidate)
-  assert not target.controlAllowed
+  assert source.controller.config.mode == TrafficControlMode.stopGo
+  assert source.go_policy == TrafficRadarGoPolicy.active
 
 
 def test_manual_stop_reference_uses_fixed_cp_style_geometry():
@@ -169,7 +119,7 @@ def test_trafficcontrold_publishes_only_the_independent_traffic_radar_service(mo
 
   assert published["services"] == ("trafficRadarState",)
   assert published["sent"] == ("trafficRadarState", message)
-  assert "modelV2" in published["subscriptions"]
+  assert {"modelV2", "carState", "carControl", "carStateSP"} <= set(published["subscriptions"])
   assert "radarState" not in published["subscriptions"]
   assert not ({"radarState", "modelV2", "can", "sendcan"} & set(published["services"]))
 
