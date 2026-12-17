@@ -363,6 +363,10 @@ class ModelManagerSP:
     self.selected_bundle = model_bundle
     # the big model's files are only fetched where a chestnut can run them; see _fetch_big_model_files
     models = [] if source == "chestnut" and not self.chestnut_owner else self.selected_bundle.models
+    # Persist the Chestnut selection before fetching. It remains inactive until every
+    # artifact passes SHA256, and a failed transfer can retry after the next cycle.
+    if source == "chestnut" and self.chestnut_owner:
+      self.params.put(ACTIVE_BUNDLE_KEYS["chestnut"], model_bundle.to_dict(), block=True)
     if source == "chestnut" and models:
       self._set_chestnut_alert("Offroad_ChestnutModelMissing", False)
       self._set_chestnut_alert("Offroad_ChestnutModelDownloading", True)
