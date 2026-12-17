@@ -638,7 +638,8 @@ class TestTeslaVehicleBusSafety(TestTeslaSafetyBase):
 
   def _speed_wheel_msg(self, tick):
     return self.packer_adas.make_can_msg_safety(
-      "VCLEFT_switchStatus", CANBUS.vehicle, {"VCLEFT_swcRightScrollTicks": tick},
+      "VCLEFT_switchStatus", CANBUS.vehicle,
+      {"VCLEFT_switchStatusIndex": 1, "VCLEFT_swcRightScrollTicks": tick},
     )
 
   def test_speed_wheel_tx_accepts_only_fixed_ticks(self):
