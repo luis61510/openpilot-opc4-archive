@@ -1,4 +1,5 @@
 from opendbc.car.can_definitions import CanData
+from opendbc.sunnypilot.car.tesla.values import TeslaFlagsSP
 
 
 SWITCH_STATUS_ADDRESS = 0x3C2
@@ -26,7 +27,7 @@ def create_speed_wheel_frame(template: bytes, tick: int) -> bytes:
 
 class TeslaSpeedLimitController:
   def __init__(self, CP_SP):
-    self.configured = True
+    self.configured = bool(CP_SP.flags & TeslaFlagsSP.AUTO_SPEED_LIMIT)
     self.last_tx_nanos = 0
     self.pending_since_nanos = 0
     self.pending_direction = 0
@@ -196,6 +197,11 @@ class TeslaSpeedLimitController:
 
     self.remaining_steps = target_display - current_display
     if self.remaining_steps == 0:
+      return []
+    # Do not pre-load a higher cruise setpoint while stopped at a red light. Resume
+    # upward wheel ticks only after the vehicle is actually moving; downward corrections
+    # remain available immediately.
+    if self.remaining_steps > 0 and float(getattr(CS.out, "vEgo", 0.0)) < 2.0:
       return []
     if self.last_tx_nanos and now_nanos - self.last_tx_nanos < MIN_TX_INTERVAL_NS:
       return []
