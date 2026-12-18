@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 from opendbc.sunnypilot.car.tesla.speed_limit_controller import TeslaSpeedLimitController, create_speed_wheel_frame
+from opendbc.sunnypilot.car.tesla.values import TeslaFlagsSP
 
 
 def test_speed_wheel_frame_supports_coarse_five_and_fine_one_ticks():
@@ -21,8 +22,9 @@ def test_speed_wheel_frame_rejects_non_supported_ticks():
     else:
       raise AssertionError(f"unexpectedly accepted tick {tick}")
 
-def _controller_sends(current_kph, target_kph):
-  controller = TeslaSpeedLimitController(SimpleNamespace(flags=0))
+def _controller_sends(current_kph, target_kph, configured=True, v_ego=10.0):
+  flags = TeslaFlagsSP.AUTO_SPEED_LIMIT if configured else 0
+  controller = TeslaSpeedLimitController(SimpleNamespace(flags=flags))
   controller.sp_enabled_prev = True
   controller.assist_enabled_prev = True
   controller.planned_target_display = target_kph
@@ -40,6 +42,7 @@ def _controller_sends(current_kph, target_kph):
     tesla_speed_button_template_nanos=now_ns,
     out=SimpleNamespace(
       brakePressed=False,
+      vEgo=v_ego,
       cruiseState=SimpleNamespace(enabled=True, speedCluster=current_kph / 3.6),
     ),
   )
@@ -60,8 +63,14 @@ def test_gaps_of_five_or_more_use_five_unit_ticks():
   assert len(up) == 1 and up[0].dat[3] == 5
   assert len(down) == 1 and down[0].dat[3] == 0x3B
 
+def test_controller_requires_vehicle_capability_and_waits_until_moving_for_up_ticks():
+  assert _controller_sends(100, 105, configured=False) == []
+  assert _controller_sends(0, 80, v_ego=0.0) == []
+  up = _controller_sends(100, 105, v_ego=3.0)
+  assert len(up) == 1 and up[0].dat[3] == 5
+
 def test_controller_waits_for_speed_feedback_before_each_next_tick():
-  controller = TeslaSpeedLimitController(SimpleNamespace(flags=0))
+  controller = TeslaSpeedLimitController(SimpleNamespace(flags=TeslaFlagsSP.AUTO_SPEED_LIMIT))
   controller.sp_enabled_prev = True
   controller.assist_enabled_prev = True
   controller.planned_target_display = 113
@@ -80,6 +89,7 @@ def test_controller_waits_for_speed_feedback_before_each_next_tick():
     tesla_speed_button_template_nanos=now_ns,
     out=SimpleNamespace(
       brakePressed=False,
+      vEgo=10.0,
       cruiseState=SimpleNamespace(enabled=True, speedCluster=100 / 3.6),
     ),
   )
