@@ -12,6 +12,7 @@ from openpilot.common.params import Params
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit import CONFIRM_SPEED_THRESHOLD
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.common import Mode as SpeedLimitMode
 from openpilot.sunnypilot.selfdrive.car.intelligent_cruise_button_management.helpers import icbm_applicable
+from opendbc.sunnypilot.car.tesla.values import TeslaFlagsSP
 
 
 def compare_cluster_target(v_cruise_cluster: float, target_set_speed: float, is_metric: bool) -> tuple[bool, bool]:
@@ -57,7 +58,8 @@ def set_speed_limit_assist_availability(CP: car.CarParams, CP_SP: custom.CarPara
     params = Params()
 
   is_release = params.get_bool("IsReleaseSpBranch")
-  disallow_in_release = CP.brand == "tesla" and is_release
+  tesla_wheel_assist = CP.brand == "tesla" and bool(CP_SP.flags & TeslaFlagsSP.AUTO_SPEED_LIMIT)
+  disallow_in_release = CP.brand == "tesla" and is_release and not tesla_wheel_assist
   always_disallow = CP.brand == "rivian"
   allowed = True
 
