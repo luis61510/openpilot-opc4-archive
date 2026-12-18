@@ -22,6 +22,7 @@ def test_speed_wheel_frame_rejects_non_supported_ticks():
     else:
       raise AssertionError(f"unexpectedly accepted tick {tick}")
 
+
 def _controller_sends(current_kph, target_kph, configured=True, v_ego=10.0):
   flags = TeslaFlagsSP.AUTO_SPEED_LIMIT if configured else 0
   controller = TeslaSpeedLimitController(SimpleNamespace(flags=flags))
@@ -68,6 +69,7 @@ def test_controller_requires_vehicle_capability_and_waits_until_moving_for_up_ti
   assert _controller_sends(0, 80, v_ego=0.0) == []
   up = _controller_sends(100, 105, v_ego=3.0)
   assert len(up) == 1 and up[0].dat[3] == 5
+
 
 def test_controller_waits_for_speed_feedback_before_each_next_tick():
   controller = TeslaSpeedLimitController(SimpleNamespace(flags=TeslaFlagsSP.AUTO_SPEED_LIMIT))
