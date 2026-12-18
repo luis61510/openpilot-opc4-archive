@@ -76,19 +76,17 @@ function launch {
   ln -sfn "$(pwd)" /data/pythonpath
   export PYTHONPATH="$PWD"
 
-  # submodule package symlinks for PYTHONPATH imports on device.
-  # on PC these come from editable installs via pyproject.toml / uv.
+  # Folder-backed package symlinks for PYTHONPATH imports on device.
+  # These point to vendored *_repo directories in this repository.
+  # On PC these packages come from editable installs via pyproject.toml / uv.
   ln -sfn msgq_repo/msgq msgq
   ln -sfn opendbc_repo/opendbc opendbc
   ln -sfn rednose_repo/rednose rednose
   ln -sfn teleoprtc_repo/teleoprtc teleoprtc
   ln -sfn tinygrad_repo/tinygrad tinygrad
-  ln -sfn jetlink_repo/jetlink jetlink
 
   # hardware specific init
   if [ -f /AGNOS ]; then
-    # with Jetlink on, draw nothing from its USB-C port from boot (docs/porting.md in jetlink)
-    sudo -n bash jetlink/comma/jetlink-root.sh boot /data/params/d/JetlinkLink &
     agnos_init
   fi
 
