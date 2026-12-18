@@ -26,6 +26,8 @@ class MessageState:
   vals: list[float] = field(default_factory=list)
   all_vals: list[list[float]] = field(default_factory=list)
   timestamps: deque[int] = field(default_factory=lambda: deque(maxlen=500))
+  last_dat: bytes = b""
+  update_count: int = 0
   counter: int = 0
   counter_fail: int = 0
   first_seen_nanos: int = 0
@@ -64,6 +66,10 @@ class MessageState:
     # must have good counter and checksum to update data
     if checksum_failed or counter_failed:
       return False
+
+    # Expose the latest valid raw frame and a monotonic count to consumers.
+    self.last_dat = bytes(dat)
+    self.update_count += 1
 
     if not self.vals:
       self.vals = [0.0] * len(self.signals)
