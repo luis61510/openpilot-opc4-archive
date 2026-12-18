@@ -14,6 +14,7 @@ from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.common import Mode 
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.common import OffsetType as SpeedLimitOffsetType
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.helpers import pcm_machine_owns_sla
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.source_auto import car_shows_limit
+from opendbc.sunnypilot.car.tesla.values import TeslaFlagsSP
 from openpilot.system.ui.lib.multilang import tr
 from openpilot.system.ui.sunnypilot.widgets import get_highlighted_description
 from openpilot.system.ui.sunnypilot.widgets.list_view import multiple_button_item_sp, option_item_sp, simple_button_item_sp, LineSeparatorSP
@@ -144,7 +145,8 @@ class SpeedLimitSettingsLayout(Widget):
           - is not a release branch or not a disallowed brand, and
           - is not always disallwed
       """
-      sla_disallow_in_release = brand == "tesla" and ui_state.is_sp_release
+      tesla_wheel_assist = brand == "tesla" and bool(ui_state.CP_SP.flags & TeslaFlagsSP.AUTO_SPEED_LIMIT)
+      sla_disallow_in_release = brand == "tesla" and ui_state.is_sp_release and not tesla_wheel_assist
       sla_always_disallow = brand == "rivian"
       sla_available = (has_long or has_icbm) and not sla_disallow_in_release and not sla_always_disallow
 
