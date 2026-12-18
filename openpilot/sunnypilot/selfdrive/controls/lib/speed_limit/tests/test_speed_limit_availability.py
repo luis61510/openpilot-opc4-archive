@@ -67,7 +67,7 @@ class TestSetSpeedLimitAssistAvailability:
     self.params.put("IsReleaseSpBranch", True, block=True)
     self.params.put("SpeedLimitMode", int(Mode.assist), block=True)
     CP_SP = car_params_sp(True)
-    CP_SP.flags = TeslaFlagsSP.HAS_VEHICLE_BUS | TeslaFlagsSP.AUTO_SPEED_LIMIT
+    CP_SP.flags = int(TeslaFlagsSP.HAS_VEHICLE_BUS | TeslaFlagsSP.AUTO_SPEED_LIMIT)
     assert set_speed_limit_assist_availability(car_params("tesla", True), CP_SP, self.params)
     assert self.params.get("SpeedLimitMode", return_default=True) == int(Mode.assist)
 
