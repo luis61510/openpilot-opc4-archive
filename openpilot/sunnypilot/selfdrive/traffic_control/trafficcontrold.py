@@ -3,7 +3,7 @@
 import numpy as np
 
 import openpilot.cereal.messaging as messaging
-from openpilot.common.params import Params
+from openpilot.common.params import Params, UnknownKeyName
 from openpilot.common.realtime import Priority, config_realtime_process
 from openpilot.sunnypilot.selfdrive.traffic_control.controller import TrafficControlConfig, TrafficControlMode
 from openpilot.sunnypilot.selfdrive.traffic_control.radar_state import (
@@ -12,9 +12,20 @@ from openpilot.sunnypilot.selfdrive.traffic_control.radar_state import (
 )
 
 
+def _get_param_or_default(params: Params, key: str, default: int) -> int:
+  # Keep trafficcontrold startable when the device's compiled Params key table
+  # is older than the checked-out source tree. The keys are registered in
+  # params_keys.h; a stale libparams_c.so can otherwise raise UnknownKeyName.
+  try:
+    value = params.get(key, return_default=True)
+  except UnknownKeyName:
+    return default
+  return default if value is None else value
+
+
 def read_source_config(params: Params) -> tuple[TrafficControlConfig, TrafficRadarGoPolicy]:
-  reference_dm = params.get("TeslaTrafficStopReference", return_default=True)
-  max_speed_kph = params.get("TeslaTrafficControlMaxSpeed", return_default=True)
+  reference_dm = _get_param_or_default(params, "TeslaTrafficStopReference", 50)
+  max_speed_kph = _get_param_or_default(params, "TeslaTrafficControlMaxSpeed", 60)
   try:
     reference = float(np.clip(float(reference_dm) / 10.0, 2.0, 12.0))
   except (TypeError, ValueError):
