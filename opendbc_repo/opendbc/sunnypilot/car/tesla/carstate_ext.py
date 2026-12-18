@@ -8,6 +8,7 @@ from enum import StrEnum
 import time
 
 from opendbc.car import Bus, create_button_events, structs
+from openpilot.common.params import Params
 from opendbc.can.parser import CANParser
 from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.tesla.values import DBC, CANBUS
@@ -17,6 +18,8 @@ from opendbc.sunnypilot.car.tesla.values import TeslaFlagsSP
 ButtonType = structs.CarState.ButtonEvent.Type
 
 SPEED_AUTO_RESUME_GESTURE_NS = 1_500_000_000
+SPEED_LIMIT_ASSIST_MODE = 3  # Mode.assist in openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.common
+SPEED_LIMIT_PARAMS_REFRESH_NS = 1_000_000_000
 
 
 class CarStateExt:
@@ -40,6 +43,8 @@ class CarStateExt:
     self._tesla_speed_resume_up_nanos = 0
     self._tesla_speed_resume_down_nanos = 0
     self._tesla_speed_resume_wait_idle = False
+    self.params = Params()
+    self._speed_limit_params_refresh_nanos = 0
 
   def update_speed_button_template(self, data: bytes, monotonic_nanos: int) -> None:
     if len(data) != 8 or (data[0] & 0x03) != 1:
@@ -122,6 +127,15 @@ class CarStateExt:
     map_kph = self.map_limit.get()
     if map_kph > 0.0:
       ret_sp.speedLimit = map_speed_limit.select_kph(ret_sp.speedLimit * CV.MS_TO_KPH, map_kph) * CV.KPH_TO_MS
+
+    # Feed the same fused vehicle/map limit that is published as carStateSP.speedLimit
+    # into the Tesla wheel controller. Keep the Params read off the 100 Hz hot path.
+    now_nanos = time.monotonic_ns()
+    if now_nanos - self._speed_limit_params_refresh_nanos >= SPEED_LIMIT_PARAMS_REFRESH_NS:
+      mode = self.params.get("SpeedLimitMode", return_default=True)
+      self.tesla_speed_limit_assist_enabled = bool(self.CP_SP.flags & TeslaFlagsSP.AUTO_SPEED_LIMIT) and mode == SPEED_LIMIT_ASSIST_MODE
+      self._speed_limit_params_refresh_nanos = now_nanos
+    self.update_speed_limit_target(ret_sp.speedLimit, ret_sp.speedLimit > 0.0)
 
   @staticmethod
   def get_parser(CP: structs.CarParams, CP_SP: structs.CarParamsSP) -> dict[StrEnum, CANParser]:
