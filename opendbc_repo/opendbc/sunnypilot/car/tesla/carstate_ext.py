@@ -133,7 +133,9 @@ class CarStateExt:
     now_nanos = time.monotonic_ns()
     if now_nanos - self._speed_limit_params_refresh_nanos >= SPEED_LIMIT_PARAMS_REFRESH_NS:
       mode = self.params.get("SpeedLimitMode", return_default=True)
-      self.tesla_speed_limit_assist_enabled = bool(self.CP_SP.flags & TeslaFlagsSP.AUTO_SPEED_LIMIT) and mode == SPEED_LIMIT_ASSIST_MODE
+      self.tesla_speed_limit_assist_enabled = (
+        bool(self.CP_SP.flags & TeslaFlagsSP.AUTO_SPEED_LIMIT) and mode == SPEED_LIMIT_ASSIST_MODE
+      )
       self._speed_limit_params_refresh_nanos = now_nanos
     self.update_speed_limit_target(ret_sp.speedLimit, ret_sp.speedLimit > 0.0)
 
