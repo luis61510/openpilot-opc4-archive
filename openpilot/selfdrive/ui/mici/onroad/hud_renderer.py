@@ -220,7 +220,9 @@ class HudRenderer(Widget):
     normal_font_size = 23
     alert_font_size = normal_font_size * 2
     line_heights = [alert_font_size + 13 if alert else normal_font_size + 13 for _, alert in metrics]
-    total_height = sum(line_heights)
+    gpu_icon_size = 48
+    gpu_icon_gap = 12
+    total_height = sum(line_heights) + gpu_icon_gap + gpu_icon_size
     left_x = rect.x + 28
     start_y = rect.y + (rect.height - total_height) / 2
 
@@ -230,6 +232,28 @@ class HudRenderer(Widget):
       color = rl.Color(255, 65, 65, 255) if alert else rl.Color(255, 255, 255, 255)
       rl.draw_text_ex(self._font_semi_bold, value, rl.Vector2(left_x, text_y), font_size, 0, color)
       text_y += line_height
+
+    # GPU chip mark, placed directly below the four telemetry values.
+    # Drawn from simple Raylib primitives so no extra image asset is required.
+    icon_x = int(left_x + 2)
+    icon_y = int(text_y + gpu_icon_gap)
+    chip_x, chip_y = icon_x + 8, icon_y + 8
+    chip_size = 32
+    icon_color = rl.Color(255, 255, 255, 230)
+    rl.draw_rectangle_lines(chip_x, chip_y, chip_size, chip_size, icon_color)
+
+    pin_offsets = (5, 11, 17, 23, 29)
+    for offset in pin_offsets:
+      rl.draw_line(chip_x + offset, icon_y + 1, chip_x + offset, chip_y, icon_color)
+      rl.draw_line(chip_x + offset, chip_y + chip_size, chip_x + offset, icon_y + gpu_icon_size - 1, icon_color)
+      rl.draw_line(icon_x + 1, chip_y + offset, chip_x, chip_y + offset, icon_color)
+      rl.draw_line(chip_x + chip_size, chip_y + offset, icon_x + gpu_icon_size - 1, chip_y + offset, icon_color)
+
+    gpu_label = "GPU"
+    label_size = measure_text_cached(self._font_semi_bold, gpu_label, 15)
+    label_x = chip_x + (chip_size - label_size.x) / 2
+    label_y = chip_y + (chip_size - label_size.y) / 2
+    rl.draw_text_ex(self._font_semi_bold, gpu_label, rl.Vector2(label_x, label_y), 15, 0, icon_color)
 
   def _draw_steering_wheel(self, rect: rl.Rectangle) -> None:
     # The wheel is the source of truth for engagement: green if and only if openpilot is engaged.
