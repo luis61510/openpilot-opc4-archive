@@ -47,6 +47,34 @@ class TestCanParserPacker(unittest.TestCase):
       parser.update([0, [msg]])
       assert parser.vl["CAN_FD_MESSAGE"]["COUNTER"] == ((cnt + i) % 256)
 
+  def test_message_state_raw_frame_tracking(self):
+    dbc_file = "honda_civic_touring_2016_can_generated"
+    msgs = [("STEERING_CONTROL", 0)]
+    packer = CANPacker(dbc_file)
+    parser = CANParser(dbc_file, msgs, 0)
+    state = parser.message_states[228]
+
+    assert state.update_count == 0
+    assert state.last_dat == b""
+
+    msg = packer.make_can_msg("STEERING_CONTROL", 0, {"COUNTER": 0})
+    parser.update([0, [msg]])
+    assert state.update_count == 1
+    assert state.last_dat == msg[1]
+
+    # Invalid checksum frames must not advance the consumer update count or replace raw data.
+    bad_dat = bytearray(msg[1])
+    bad_dat[4] = (bad_dat[4] & 0xF0) | ((bad_dat[4] & 0x0F) + 1)
+    bad_msg = (msg[0], bytes(bad_dat), msg[2])
+    parser.update([1, [bad_msg]])
+    assert state.update_count == 1
+    assert state.last_dat == msg[1]
+
+    next_msg = packer.make_can_msg("STEERING_CONTROL", 0, {"COUNTER": 1})
+    parser.update([2, [next_msg]])
+    assert state.update_count == 2
+    assert state.last_dat == next_msg[1]
+
   def test_parser_can_valid(self):
     msgs = [("CAN_FD_MESSAGE", 10), ]
     packer = CANPacker(TEST_DBC)
