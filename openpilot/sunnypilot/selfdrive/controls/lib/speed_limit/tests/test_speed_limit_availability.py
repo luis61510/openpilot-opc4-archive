@@ -11,6 +11,7 @@ from openpilot.common.params import Params
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.common import Mode
 from openpilot.sunnypilot.selfdrive.car.intelligent_cruise_button_management.helpers import icbm_applicable
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.helpers import pcm_machine_owns_sla, set_speed_limit_assist_availability
+from opendbc.sunnypilot.car.tesla.values import TeslaFlagsSP
 
 
 def car_params(brand: str, openpilot_longitudinal_control: bool, pcm_cruise: bool = True) -> structs.CarParams:
@@ -61,6 +62,20 @@ class TestSetSpeedLimitAssistAvailability:
 
   def test_toyota_op_long_allowed(self):
     assert set_speed_limit_assist_availability(car_params("toyota", True), car_params_sp(True), self.params)
+
+  def test_tesla_with_auto_speed_wheel_is_allowed_in_release_build(self):
+    self.params.put("IsReleaseSpBranch", True, block=True)
+    self.params.put("SpeedLimitMode", int(Mode.assist), block=True)
+    CP_SP = car_params_sp(True)
+    CP_SP.flags = TeslaFlagsSP.HAS_VEHICLE_BUS | TeslaFlagsSP.AUTO_SPEED_LIMIT
+    assert set_speed_limit_assist_availability(car_params("tesla", True), CP_SP, self.params)
+    assert self.params.get("SpeedLimitMode", return_default=True) == int(Mode.assist)
+
+  def test_tesla_without_auto_speed_wheel_remains_disallowed_in_release_build(self):
+    self.params.put("IsReleaseSpBranch", True, block=True)
+    self.params.put("SpeedLimitMode", int(Mode.assist), block=True)
+    assert not set_speed_limit_assist_availability(car_params("tesla", True), car_params_sp(True), self.params)
+    assert self.params.get("SpeedLimitMode", return_default=True) == int(Mode.warning)
 
 
 class TestPcmMachineOwnership:
