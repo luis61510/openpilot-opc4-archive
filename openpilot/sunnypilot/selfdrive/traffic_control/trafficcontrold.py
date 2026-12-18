@@ -47,7 +47,8 @@ def refresh_source_config(source: TrafficRadarSource, params: Params) -> None:
 
 
 def main() -> None:
-  config_realtime_process(5, Priority.CTRL_LOW)
+  # C4 exposes CPUs 0-3; CPU 5 is unavailable and sched_setaffinity raises EINVAL.
+  config_realtime_process([0, 1, 2, 3], Priority.CTRL_LOW)
   params = Params()
   source = build_source(params)
   model_updates = 0
