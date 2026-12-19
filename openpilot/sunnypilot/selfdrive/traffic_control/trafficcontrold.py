@@ -5,7 +5,6 @@ import numpy as np
 import openpilot.cereal.messaging as messaging
 from openpilot.common.params import Params, UnknownKeyName
 from openpilot.common.realtime import Priority, config_realtime_process
-from openpilot.sunnypilot.selfdrive.traffic_control import TRAFFIC_SIGNAL_CONTROL_PARAM
 from openpilot.sunnypilot.selfdrive.traffic_control.controller import TrafficControlConfig, TrafficControlMode
 from openpilot.sunnypilot.selfdrive.traffic_control.radar_state import (
   TrafficRadarGoPolicy,
@@ -24,13 +23,6 @@ def _get_param_or_default(params: Params, key: str, default: int) -> int:
   return default if value is None else value
 
 
-def _get_bool_or_default(params: Params, key: str, default: bool) -> bool:
-  try:
-    return params.get_bool(key)
-  except UnknownKeyName:
-    return default
-
-
 def read_source_config(params: Params) -> tuple[TrafficControlConfig, TrafficRadarGoPolicy]:
   reference_dm = _get_param_or_default(params, "TeslaTrafficStopReference", 50)
   max_speed_kph = _get_param_or_default(params, "TeslaTrafficControlMaxSpeed", 60)
@@ -42,17 +34,15 @@ def read_source_config(params: Params) -> tuple[TrafficControlConfig, TrafficRad
     max_control_speed = float(np.clip(float(max_speed_kph), 20.0, 120.0)) / 3.6
   except (TypeError, ValueError):
     max_control_speed = 60.0 / 3.6
-  # Respect the driver's existing Tesla traffic-signal control toggle. If an
-  # older C4 Params table does not know the key yet, fail closed (display-only).
-  control_enabled = _get_bool_or_default(params, TRAFFIC_SIGNAL_CONTROL_PARAM, False)
+  # Keep Tesla traffic-signal longitudinal control enabled independently of
+  # the legacy UI/Params toggle. The observer and controller still apply their
+  # own signal validity, freshness, speed, and safety conditions.
   config = TrafficControlConfig(
-    # Disabled clears controller evidence instead of running counterfactual
-    # Observe sessions. Raw Tesla CAN diagnostics are produced independently.
-    mode=TrafficControlMode.stopGo if control_enabled else TrafficControlMode.off,
+    mode=TrafficControlMode.stopGo,
     default_stop_reference=reference,
     max_control_speed=max_control_speed,
   )
-  go_policy = TrafficRadarGoPolicy.active if control_enabled else TrafficRadarGoPolicy.passive
+  go_policy = TrafficRadarGoPolicy.active
   return config, go_policy
 
 
