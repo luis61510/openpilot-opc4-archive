@@ -32,7 +32,7 @@ class CarStateExt:
     self._tesla_speed_button_last_update_count = 0
     self.tesla_speed_limit_target = 0.0
     self.tesla_speed_limit_target_valid = False
-    self.tesla_speed_limit_assist_enabled = False
+    self.tesla_speed_limit_assist_enabled = None  # No separate toggle is wired here; fall back to valid resolved target
     self.tesla_speed_units = "KPH"
     self.tesla_autopilot_active = False
     self.tesla_manual_speed_adjustment_counter = 0
