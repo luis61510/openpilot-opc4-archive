@@ -123,6 +123,13 @@ class CarStateExt:
     if map_kph > 0.0:
       ret_sp.speedLimit = map_speed_limit.select_kph(ret_sp.speedLimit * CV.MS_TO_KPH, map_kph) * CV.KPH_TO_MS
 
+    # Feed the same resolved speed-limit value published to openpilot into the
+    # Tesla speed-wheel controller. speedLimit is in m/s for both KPH and MPH;
+    # the controller converts it using tesla_speed_units. Always invalidate the
+    # target when the resolver has no trustworthy limit so stale targets cannot
+    # trigger wheel presses.
+    self.update_speed_limit_target(ret_sp.speedLimit, ret_sp.speedLimit > 0.0)
+
 
   @staticmethod
   def get_parser(CP: structs.CarParams, CP_SP: structs.CarParamsSP) -> dict[StrEnum, CANParser]:
