@@ -116,7 +116,28 @@ class HudRendererSP(HudRenderer):
     max_str_size = 60 if self.show_icbm_status else 40
     max_str_y = 15 if self.show_icbm_status else 27
 
-    max_text = str(round(self.speed_cluster)) if self.show_icbm_status else tr("MAX")
+    # Tesla automatic speed-wheel feedback: show the resolved cruise target in the MAX
+    # field. The cluster set speed is the authoritative feedback; never infer a CAN press
+    # merely from a target being present.
+    auto_speed_target = None
+    cp_sp = ui_state.CP_SP
+    resolver = long_plan_sp.speedLimit.resolver
+    if (self.is_cruise_set and cp_sp is not None and (cp_sp.flags & (1 << 17)) and
+        resolver.speedLimitValid and self.speed_conv > 0):
+      auto_speed_target = round(float(resolver.speedLimitFinal) * self.speed_conv)
+
+    if auto_speed_target is not None and auto_speed_target > round(self.speed_cluster):
+      max_text = f"AUTO ↑ {auto_speed_target}"
+      max_str_size = 34
+      max_str_y = 24
+      max_color = rl.Color(0x80, 0xd8, 0xa6, 0xff)
+    elif auto_speed_target is not None and auto_speed_target == round(self.speed_cluster):
+      max_text = "AUTO ✓"
+      max_str_size = 34
+      max_str_y = 24
+      max_color = rl.Color(0x80, 0xd8, 0xa6, 0xff)
+    else:
+      max_text = str(round(self.speed_cluster)) if self.show_icbm_status else tr("MAX")
     max_text_width = measure_text_cached(self._font_semi_bold, max_text, max_str_size).x
     rl.draw_text_ex(
       self._font_semi_bold,
