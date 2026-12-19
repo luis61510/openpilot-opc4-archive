@@ -207,7 +207,17 @@ class ModelRenderer(BaseModelRenderer, ModelRendererSP):
         lead.d_filter.initialized = lead.y_filter.initialized = False
       lead.fade_filter.update(opacity if visible else 0.0)
       if visible:
-        lead.bar = self._get_lead_bar(lane, lead.d_filter.update(d_rel), lead.y_filter.update(y_rel))
+        filtered_d = lead.d_filter.update(d_rel)
+        filtered_y = lead.y_filter.update(y_rel)
+        lead.bar = self._get_lead_bar(lane, filtered_d, filtered_y)
+        # Anchor the distance/TTC label to the model trajectory at lead range,
+        # not to the lead marker's projected road bar. This keeps the label
+        # aligned with the path overlay even as the lead moves laterally.
+        path_y = np.interp(filtered_d, lane[:, 0], lane[:, 1]) + self._camera_offset
+        path_z = np.interp(filtered_d, lane[:, 0], lane[:, 2]) + self._path_offset_z
+        lead.path_anchor = self._map_to_screen(filtered_d, path_y, path_z)
+      else:
+        lead.path_anchor = None
 
     # the radar is at the front of the car, which is what stops at the planned stop
     lead_distances = [d_rel for present, d_rel, _ in leads if present]
