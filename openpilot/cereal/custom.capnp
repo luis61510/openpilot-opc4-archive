@@ -462,6 +462,23 @@ struct CarStateSP @0xb86e6369214c01c8 {
   zoompilot @1 :CarStateZP;
   teslaRoadContext @2 :TeslaRoadContext; # Retired field retained to preserve ordinal compatibility.
   teslaTrafficControl @3 :TeslaTrafficControl;
+  teslaAutoSpeed @4 :TeslaAutoSpeedStatus;
+}
+
+struct TeslaAutoSpeedStatus {
+  state @0 :State;
+  currentSpeed @1 :Int16; # instrument cluster set speed, display units
+  targetSpeed @2 :Int16;  # resolved speed limit target, display units
+  remainingSteps @3 :Int16;
+
+  enum State {
+    inactive @0;
+    waiting @1;
+    sending @2;
+    confirmed @3;
+    reached @4;
+    blocked @5;
+  }
 }
 
 # Retired CarStateSP visualization data. Keep the type for schema compatibility.
