@@ -130,7 +130,8 @@ class TeslaSpeedLimitController:
       self._reset()
       return []
 
-    if CS.out.brakePressed or not getattr(CS, "tesla_speed_limit_target_valid", False):
+    if (CS.out.brakePressed or bool(getattr(CS.out, "gasPressed", False)) or
+        not getattr(CS, "tesla_speed_limit_target_valid", False)):
       self._reset()
       return []
 
