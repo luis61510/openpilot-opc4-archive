@@ -120,8 +120,12 @@ class TrafficSignalDisplayState:
     # Explicit DBC OFF (4) has no ordinary RED/GREEN quality. Only a confirmed
     # flash STOP may animate it as the dark half of a flashing-green signal.
     confirmed_off_flash = phase == int(TrafficControlPhase.flashingGreenStop) and light == 4
+    raw_fresh = bool(target.rawObservationFresh)
+    raw_age_ms = float(target.rawObservationAgeMs)
     has_signal = bool(
-      (int(target.quality) > 0 or confirmed_off_flash)
+      raw_fresh
+      and 0.0 <= raw_age_ms <= 750.0
+      and (int(target.quality) > 0 or confirmed_off_flash)
       and 0.0 <= raw_distance <= 200.0
       and (0 <= light <= 3 or confirmed_off_flash)
       and phase != int(TrafficControlPhase.passed)
