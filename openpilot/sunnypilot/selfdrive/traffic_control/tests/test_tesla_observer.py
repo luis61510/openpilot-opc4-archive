@@ -1,6 +1,7 @@
 from itertools import permutations
 
 from opendbc.can import CANPacker
+from opendbc.car.can_definitions import CanData
 import pytest
 
 import openpilot.cereal.messaging as messaging
@@ -279,3 +280,37 @@ def test_rejected_latest_decode_does_not_mask_a_valid_frame_in_the_same_batch(re
   result = observer.snapshot(2_100_000_000)
   assert result.available and result.valid_for_control
   assert (result.light_state, result.distance, result.frame_mono_time) == (1, 80, 2_000_000_000)
+
+
+
+def test_observer_accepts_card_native_can_batch_shape():
+  observer = TeslaTrafficControlObserver()
+  address, data, _ = _frame({
+    "APP_tcControlType": 3,
+    "APP_tcControlDistance": 37,
+    "APP_tcControlLightState": 1,
+  })
+
+  # This is the exact shape returned by card.can_comm_callbacks().can_recv().
+  now_ns = 7_000_000_000
+  observer.update([[CanData(address, data, 2)]], now_ns)
+  observation = observer.snapshot(now_ns)
+  assert observation.available
+  assert observation.valid_for_control
+  assert observation.source_bus == 2
+  assert observation.light_state == 1
+  assert observation.distance == 37
+  assert observation.frame_mono_time == now_ns
+
+
+def test_observer_native_can_batch_expires_from_monotonic_receive_time():
+  observer = TeslaTrafficControlObserver()
+  address, data, _ = _frame({
+    "APP_tcControlType": 3,
+    "APP_tcControlDistance": 22,
+    "APP_tcControlLightState": 2,
+  })
+  now_ns = 8_000_000_000
+  observer.update([[CanData(address, data, 2)]], now_ns)
+  assert observer.snapshot(now_ns + 750_000_000).available
+  assert not observer.snapshot(now_ns + 750_000_001).available
