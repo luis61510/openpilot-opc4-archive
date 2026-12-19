@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 
+from opendbc.sunnypilot.car.tesla.carstate_ext import CarStateExt
 from opendbc.sunnypilot.car.tesla.speed_limit_controller import TeslaSpeedLimitController, create_speed_wheel_frame
 from opendbc.sunnypilot.car.tesla.values import TeslaFlagsSP
 
@@ -23,7 +24,7 @@ def test_speed_wheel_frame_rejects_non_supported_ticks():
       raise AssertionError(f"unexpectedly accepted tick {tick}")
 
 
-def _controller_sends(current_kph, target_kph, configured=True, v_ego=10.0):
+def _controller_sends(current_kph, target_kph, configured=True, v_ego=10.0, gas_pressed=False):
   flags = TeslaFlagsSP.AUTO_SPEED_LIMIT if configured else 0
   controller = TeslaSpeedLimitController(SimpleNamespace(flags=flags))
   controller.sp_enabled_prev = True
@@ -43,6 +44,7 @@ def _controller_sends(current_kph, target_kph, configured=True, v_ego=10.0):
     tesla_speed_button_template_nanos=now_ns,
     out=SimpleNamespace(
       brakePressed=False,
+      gasPressed=gas_pressed,
       vEgo=v_ego,
       cruiseState=SimpleNamespace(enabled=True, speedCluster=current_kph / 3.6),
     ),
@@ -50,6 +52,48 @@ def _controller_sends(current_kph, target_kph, configured=True, v_ego=10.0):
   car_control = SimpleNamespace(enabled=True, cruiseControl=SimpleNamespace(cancel=False))
   return controller.update(car_control, car_state, now_ns)
 
+
+def test_controller_does_not_send_while_driver_accelerator_is_pressed():
+  assert _controller_sends(100, 105, gas_pressed=True) == []
+
+
+def _template_state():
+  state = CarStateExt.__new__(CarStateExt)
+  state.tesla_speed_button_template = None
+  state.tesla_speed_button_template_nanos = 0
+  state._tesla_speed_resume_wait_idle = False
+  state.tesla_manual_speed_adjustment_counter = 0
+  state.tesla_speed_auto_resume_gesture_counter = 0
+  state._tesla_speed_resume_up_nanos = 0
+  state._tesla_speed_resume_down_nanos = 0
+  return state
+
+
+def test_template_requires_right_wheel_released_and_idle():
+  state = _template_state()
+  pressed_idle = bytes((1, 0x20, 0, 0, 0, 0, 0, 0))
+  released_idle = bytes((1, 0x10, 0, 0, 0, 0, 0, 0))
+
+  state.update_speed_button_template(pressed_idle, 1_000_000_000)
+  assert state.tesla_speed_button_template is None
+
+  state.update_speed_button_template(released_idle, 1_100_000_000)
+  assert state.tesla_speed_button_template == released_idle
+  assert state.tesla_speed_button_template_nanos == 1_100_000_000
+
+
+def test_physical_wheel_tick_invalidates_python_template():
+  state = _template_state()
+  released_idle = bytes((1, 0x10, 0, 0, 0, 0, 0, 0))
+  physical_tick = bytes((1, 0x10, 0, 5, 0, 0, 0, 0))
+
+  state.update_speed_button_template(released_idle, 1_000_000_000)
+  assert state.tesla_speed_button_template == released_idle
+
+  state.update_speed_button_template(physical_tick, 1_100_000_000)
+  assert state.tesla_speed_button_template is None
+  assert state.tesla_speed_button_template_nanos == 0
+  assert state.tesla_manual_speed_adjustment_counter == 1
 
 def test_residual_gap_uses_single_unit_ticks_instead_of_stalling():
   up = _controller_sends(100, 103)
@@ -91,6 +135,7 @@ def test_controller_waits_for_speed_feedback_before_each_next_tick():
     tesla_speed_button_template_nanos=now_ns,
     out=SimpleNamespace(
       brakePressed=False,
+      gasPressed=False,
       vEgo=10.0,
       cruiseState=SimpleNamespace(enabled=True, speedCluster=100 / 3.6),
     ),
