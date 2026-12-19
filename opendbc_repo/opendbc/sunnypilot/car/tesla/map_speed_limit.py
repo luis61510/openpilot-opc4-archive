@@ -18,10 +18,37 @@ def clock_ns():
 
 
 def select_kph(fused: float, mapped: float) -> float:
-  # A P4 observation must not raise an existing fused speed cap.
-  if fused > 0 and mapped > 0:
+  """Select one trustworthy road limit in km/h; map data may only tighten a fused cap."""
+  try:
+    fused = float(fused)
+  except (TypeError, ValueError):
+    fused = 0.0
+  try:
+    mapped = float(mapped)
+  except (TypeError, ValueError):
+    mapped = 0.0
+
+  if not MIN_KPH <= fused <= 250.0:
+    fused = 0.0
+  if not MIN_KPH <= mapped <= MAX_KPH:
+    mapped = 0.0
+
+  if fused > 0.0 and mapped > 0.0:
     return min(fused, mapped)
-  return mapped if mapped > 0 else fused
+  return fused if fused > 0.0 else mapped
+
+
+def resolve_kph(fused_raw: float, speed_units: str, fused_state: str | None, mapped_kph: float) -> float:
+  """Resolve the shared Tesla road-limit target in km/h from DAS and matched map data."""
+  fused_kph = 0.0
+  if fused_state not in ("NONE", "UNKNOWN_SNA") and speed_units in ("KPH", "MPH"):
+    try:
+      raw = float(fused_raw)
+      if 0.0 < raw <= 250.0:
+        fused_kph = raw if speed_units == "KPH" else raw * MPH_TO_KPH
+    except (TypeError, ValueError):
+      pass
+  return select_kph(fused_kph, mapped_kph)
 
 
 def limit_kph(values: dict) -> float:
