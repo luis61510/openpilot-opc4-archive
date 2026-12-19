@@ -716,6 +716,17 @@ class TestTeslaVehicleBusSafety(TestTeslaSafetyBase):
     self.safety.set_controls_allowed(False)
     self.assertFalse(self._tx(self._speed_wheel_msg(1)))
 
+  def test_speed_wheel_tx_blocked_during_stock_ap_takeover(self):
+    self._rx(self._pcm_status_msg(False, autopark_state=0))
+    self.safety.set_controls_allowed(True)
+    self.safety.set_timer(1000000)
+    self._rx(self._speed_wheel_msg(0))
+
+    self._rx(self._das_status_msg(self.ap_states["ACTIVE_NOMINAL"]))
+    self.safety.set_controls_allowed(True)
+    self.safety.set_timer(1250000)
+    self.assertFalse(self._tx(self._speed_wheel_msg(1)))
+
   def test_speed_wheel_tx_rejects_driver_brake_and_gas_override(self):
     self._rx(self._pcm_status_msg(False, autopark_state=0))
     self.safety.set_controls_allowed(True)
