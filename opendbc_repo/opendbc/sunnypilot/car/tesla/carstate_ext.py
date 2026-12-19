@@ -32,7 +32,7 @@ class CarStateExt:
     self._tesla_speed_button_last_update_count = 0
     self.tesla_speed_limit_target = 0.0
     self.tesla_speed_limit_target_valid = False
-    self.tesla_speed_limit_assist_enabled = None  # No separate toggle is wired here; fall back to valid resolved target
+    self.tesla_speed_limit_assist_enabled = False  # Set from SpeedLimitMode by CardExt; fail closed at startup
     self.tesla_speed_units = "KPH"
     self.tesla_autopilot_active = False
     self.tesla_manual_speed_adjustment_counter = 0
@@ -135,10 +135,9 @@ class CarStateExt:
     )
     ret_sp.speedLimit = resolved_limit_kph * CV.KPH_TO_MS
 
-    # CarStateSP.speedLimit and the Tesla speed-wheel controller must consume
-    # this identical resolved road-limit value (m/s), not a later longitudinal
-    # planner cap that may include lead-vehicle or traffic-control constraints.
-    self.update_speed_limit_target(ret_sp.speedLimit, resolved_limit_kph > 0.0)
+    # Keep CarStateSP.speedLimit as the resolved DAS/map road-limit output.
+    # The automatic speed-wheel target is assigned only by CardExt from the
+    # fresh longitudinalPlanSP resolver target, matching om1015-model.
 
 
   @staticmethod
