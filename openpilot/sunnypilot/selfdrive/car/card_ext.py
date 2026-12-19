@@ -10,6 +10,7 @@ from opendbc.car import structs
 from opendbc.sunnypilot.car.stock_ecu import StockEcuState
 from openpilot.common.params import Params
 from openpilot.sunnypilot.selfdrive.car.stock_ecu_handback import StockEcuHandBackServer
+from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.common import Mode
 from openpilot.sunnypilot.selfdrive.traffic_control.tesla_observer import (
   TeslaTrafficControlObserver, publish_tesla_traffic_control,
 )
@@ -34,6 +35,9 @@ class CardExt:
     self.controller = CI.CC
     self.car_state = CI.CS
     self.handback = StockEcuHandBackServer(params)
+    # Match om1015-model: automatic Tesla speed-wheel control is gated by the
+    # configured Speed Limit Assist mode, not by a second per-frame resolver flag.
+    self.speed_limit_assist_configured = params.get("SpeedLimitMode", return_default=True) == Mode.assist
 
   def observe_traffic_can(self, can_list, CS_SP) -> None:
     if self.traffic_control_observer is None:
@@ -52,7 +56,7 @@ class CardExt:
         plan_valid = (self.sm.seen["longitudinalPlanSP"] and self.sm.valid["longitudinalPlanSP"] and
                       time.monotonic() - self.sm.recv_time["longitudinalPlanSP"] <= 0.2)
         resolver = plan.speedLimit.resolver
-        assist_enabled = bool(plan.speedLimit.assist.enabled)
+        assist_enabled = self.speed_limit_assist_configured
         limit_valid = bool(resolver.speedLimitValid or resolver.speedLimitLastValid)
         target = float(resolver.speedLimitFinalLast)
         state.tesla_speed_limit_assist_enabled = assist_enabled
