@@ -150,6 +150,7 @@ static void tesla_rx_hook(const CANPacket_t *msg) {
   // Save only a real idle right-scroll frame as the template for automatic ticks.
   if (tesla_auto_speed_limit && safety_setup.tesla_has_vehicle_bus &&
       msg_matches(msg, 0x3C2U, 1U, 8U) && ((msg->data[0] & 0x03U) == 1U) &&
+      (((msg->data[1] >> 4) & 0x03U) == 1U) &&  // VCLEFT_swcRightPressed = SWITCH_OFF
       ((msg->data[3] & 0x3FU) == 0U)) {
     for (uint8_t i = 0U; i < 8U; i++) {
       tesla_speed_button_rx_template[i] = msg->data[i];
@@ -319,8 +320,11 @@ static bool tesla_tx_hook(const CANPacket_t *msg) {
       (safety_get_ts_elapsed(now, tesla_speed_button_rx_timestamp) <= TESLA_SPEED_BUTTON_TEMPLATE_TIMEOUT_US);
     const bool rate_allowed = !safety.tesla_speed_button_last_tx_valid ||
       (safety_get_ts_elapsed(now, safety.tesla_speed_button_last_tx_timestamp) >= TESLA_SPEED_BUTTON_TX_INTERVAL_US);
+    const bool right_wheel_released = ((msg->data[1] >> 4) & 0x03U) == 1U;  // SWITCH_OFF
+    const bool driver_override_clear = !safety.brake_pressed && !safety.gas_pressed;
     const bool button_valid = frame_valid && safety_setup.tesla_has_vehicle_bus &&
       tesla_auto_speed_limit && safety.controls_allowed && !tesla_stock_in_control() &&
+      driver_override_clear && right_wheel_released &&
       ((msg->data[0] & 0x03U) == 1U) && valid_tick && template_matches && template_fresh && rate_allowed;
     if (!button_valid) {
       violation = true;
