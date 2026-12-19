@@ -684,6 +684,25 @@ class TestTeslaVehicleBusSafety(TestTeslaSafetyBase):
         self.assertFalse(self._tx(self._speed_wheel_msg(tick)))
       timer += 250000
 
+  def test_physical_right_wheel_input_invalidates_cached_template(self):
+    self._rx(self._pcm_status_msg(False, autopark_state=0))
+    self.safety.set_controls_allowed(True)
+    self.safety.set_timer(1000000)
+    self._rx(self._speed_wheel_msg(0))
+    self.assertTrue(self._tx(self._speed_wheel_msg(1)))
+
+    # A real driver tick must invalidate the cached idle template before a
+    # previously queued synthetic tick can be accepted.
+    self.safety.set_timer(1250000)
+    self.assertEqual(1, self._rx(self._speed_wheel_msg(-1)))
+    self.assertFalse(self._tx(self._speed_wheel_msg(5)))
+
+    # Automation can only transmit again after a new released/idle frame.
+    self.safety.set_timer(1300000)
+    self._rx(self._speed_wheel_msg(0))
+    self.safety.set_timer(1500000)
+    self.assertTrue(self._tx(self._speed_wheel_msg(1)))
+
   def test_speed_wheel_tx_rejects_stale_template_and_disallowed_controls(self):
     self._rx(self._pcm_status_msg(False, autopark_state=0))
     self.safety.set_controls_allowed(True)
