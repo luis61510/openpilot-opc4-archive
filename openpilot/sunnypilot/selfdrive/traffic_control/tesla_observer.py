@@ -116,10 +116,26 @@ class TeslaTrafficControlObserver:
       raw_payload=raw_payload,
     )
 
-  def update(self, can_packets: list[tuple[int, list[tuple[int, bytes, int]]]], now_ns: int) -> None:
-    del now_ns  # packet monotonic time is authoritative
-    for packet_mono_time, frames in can_packets:
-      for address, data, source in frames:
+  def update(self, can_packets, now_ns: int) -> None:
+    """Consume card's native CAN batches; accept timestamped batches for log replay.
+
+    Production card.py supplies list[list[CanData]] without per-frame timestamps.
+    Stamp each drained batch with the monotonic time at which card invokes this
+    hook. Timestamped (mono_time, frames) tuples remain supported for deterministic
+    replay tests and recorded packet streams.
+    """
+    for packet in can_packets:
+      if (isinstance(packet, tuple) and len(packet) == 2 and
+          isinstance(packet[0], (int, float))):
+        packet_mono_time, frames = int(packet[0]), packet[1]
+      else:
+        packet_mono_time, frames = now_ns, packet
+
+      for frame in frames:
+        if hasattr(frame, "address") and hasattr(frame, "dat") and hasattr(frame, "src"):
+          address, data, source = int(frame.address), bytes(frame.dat), int(frame.src)
+        else:
+          address, data, source = frame
         if source not in self.parsers or address != TRAFFIC_CONTROL_ADDRESS or len(data) < TRAFFIC_CONTROL_MIN_DLC:
           continue
         previous = self.latest_by_bus.get(source)
