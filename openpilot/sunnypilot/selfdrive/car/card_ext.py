@@ -92,3 +92,4 @@ class CardExt:
   def update_params(self) -> None:
     # rides card's params thread, keeping param reads off the 100 Hz path
     self.handback.update_params()
+    self.speed_limit_assist_configured = Params().get("SpeedLimitMode", return_default=True) == Mode.assist
