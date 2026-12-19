@@ -18,7 +18,7 @@ class TrafficLightRenderer:
     self._speed_font = gui_app.font(FontWeight.BOLD)
 
   def _render_cruise_speed_sign(self, rect: rl.Rectangle) -> None:
-    """Show only Tesla's current cruise set-speed digits above the traffic-light card."""
+    """Show only Tesla's current cruise set-speed digits below the traffic-light card."""
     sm = ui_state.sm
     service = "carState"
     if not (sm.seen[service] and sm.alive[service] and sm.valid[service]):
@@ -39,13 +39,13 @@ class TrafficLightRenderer:
     text_size = rl.measure_text_ex(self._speed_font, speed_text, font_size, 0)
     text_position = rl.Vector2(
       card_x + card_w / 2.0 - text_size.x / 2.0,
-      card_y - text_size.y - 10.0,
+      card_y + 208.0 + 18.0,
     )
     rl.draw_text_ex(self._speed_font, speed_text, text_position, font_size, 0, rl.Color(255, 255, 255, 255))
 
   def render(self, rect: rl.Rectangle) -> None:
     # Cruise-speed display is independent of traffic-light recognition and
-    # remains visible above the card whenever Tesla cruise control is enabled.
+    # remains centered below the card whenever Tesla cruise control is enabled.
     self._render_cruise_speed_sign(rect)
 
     sm = ui_state.sm
