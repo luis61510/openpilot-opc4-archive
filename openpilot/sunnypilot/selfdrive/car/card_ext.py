@@ -44,6 +44,9 @@ class CardExt:
     if self.traffic_control_observer is None:
       return
     now_ns = time.monotonic_ns()
+    # card.py supplies list[list[CanData]], not timestamped packet tuples.
+    # The CAN socket drain occurs immediately before this hook, so stamp this batch
+    # with the monotonic receive time used by the observer's freshness contract.
     self.traffic_control_observer.update(can_list, now_ns)
     publish_tesla_traffic_control(CS_SP, self.traffic_control_observer.snapshot(now_ns))
 
