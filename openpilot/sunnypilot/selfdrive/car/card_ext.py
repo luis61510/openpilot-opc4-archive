@@ -26,6 +26,7 @@ class CardExt:
 
   def __init__(self, CP: structs.CarParams, CP_SP: structs.CarParamsSP, params: Params, sm, v_cruise_helper, CI) -> None:
     self.sm = sm
+    self.params = params
     self.brand = CP.brand
     self.traffic_control_observer = TeslaTrafficControlObserver() if self.brand == 'tesla' else None
     self.v_cruise_helper = v_cruise_helper
@@ -92,4 +93,4 @@ class CardExt:
   def update_params(self) -> None:
     # rides card's params thread, keeping param reads off the 100 Hz path
     self.handback.update_params()
-    self.speed_limit_assist_configured = Params().get("SpeedLimitMode", return_default=True) == Mode.assist
+    self.speed_limit_assist_configured = self.params.get("SpeedLimitMode", return_default=True) == Mode.assist
