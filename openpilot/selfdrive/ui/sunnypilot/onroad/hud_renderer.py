@@ -44,7 +44,7 @@ class HudRendererSP(HudRenderer):
     self.turn_signal_controller = TurnSignalController()
     self.circular_alerts_renderer = CircularAlertsRenderer()
     self.speed_renderer = SpeedRenderer()
-    self.traffic_control_renderer = TrafficControlRenderer(compact=ui_state.is_mici)
+    self.traffic_control_renderer = TrafficControlRenderer()
     self._torque_bar = TorqueBarZP(scale=3.0, always=True, show_bar=lambda: ui_state.torque_bar,
                                    show_gauge=lambda: ui_state.lane_center_gauge)
     self._speed_assist_button = SpeedAssistButton(EXP_BUTTON_SIZE)
