@@ -18,7 +18,7 @@ def clock_ns():
 
 
 def select_kph(fused: float, mapped: float) -> float:
-  """Select one trustworthy road limit in km/h; map data may only tighten a fused cap."""
+  """Select one trustworthy road limit in km/h, preferring the lower valid source."""
   try:
     fused = float(fused)
   except (TypeError, ValueError):
@@ -28,7 +28,7 @@ def select_kph(fused: float, mapped: float) -> float:
   except (TypeError, ValueError):
     mapped = 0.0
 
-  if not MIN_KPH <= fused <= 250.0:
+  if not 0.0 < fused <= 250.0:
     fused = 0.0
   if not MIN_KPH <= mapped <= MAX_KPH:
     mapped = 0.0
