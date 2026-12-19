@@ -46,11 +46,15 @@ class ChevronMetrics:
     v_rel = lead_data.vRel
 
     sz = np.clip((25 * 30) / (d_rel / 3 + 30), 15.0, 30.0) * 2.35
-    if hasattr(lead_vehicle, "chevron") and len(lead_vehicle.chevron) >= 2:
+    if getattr(lead_vehicle, "path_anchor", None) is not None:
+      # OPC4: anchor metrics to the projected model trajectory (the colored
+      # path overlay), at the lead's filtered distance. Keep text above the line.
+      chevron_x, path_y = lead_vehicle.path_anchor
+      chevron_y = float(path_y) - sz - 65
+    elif hasattr(lead_vehicle, "chevron") and len(lead_vehicle.chevron) >= 2:
       chevron_x, chevron_y = lead_vehicle.chevron[1]
     elif hasattr(lead_vehicle, "bar") and len(lead_vehicle.bar) >= 4:
-      # OPC4 renders a projected road bar rather than the older Mici chevron.
-      # Keep the label centered on the lead marker and place it just above the bar.
+      # Fallback for renderers without a projected trajectory anchor.
       chevron_x = float(np.mean(lead_vehicle.bar[:, 0]))
       chevron_y = float(np.min(lead_vehicle.bar[:, 1])) - sz - 65
     else:
