@@ -112,8 +112,9 @@ class CarStateExt:
     speed_limit = cp_ap_party.vl["DAS_status"]["DAS_fusedSpeedLimit"]
     fused_limit_state = self.can_define.dv["DAS_status"]["DAS_fusedSpeedLimit"].get(int(speed_limit), None)
 
-    # Resolve both sources in km/h exactly once. The matched map observation
-    # can tighten the vehicle's fused limit, but can never raise it. Unknown
+    # Resolve both sources in km/h exactly once. A valid map observation may
+    # tighten the fused limit, or supply a target when DAS has no valid limit.
+    # It can never raise a valid fused limit. Unknown
     # units, SNA values, non-finite values and out-of-range limits are invalid.
     map_kph = self.map_limit.get()
     resolved_limit_kph = map_speed_limit.resolve_kph(
