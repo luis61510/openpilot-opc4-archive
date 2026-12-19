@@ -147,16 +147,21 @@ static void tesla_latch_rising_edge(bool now, bool *prev, bool *latched, bool en
 }
 
 static void tesla_rx_hook(const CANPacket_t *msg) {
-  // Save only a real idle right-scroll frame as the template for automatic ticks.
+  // A physical right-wheel action invalidates any cached idle template immediately.
+  // This prevents a queued synthetic tick from being replayed after driver input.
   if (tesla_auto_speed_limit && safety_setup.tesla_has_vehicle_bus &&
-      msg_matches(msg, 0x3C2U, 1U, 8U) && ((msg->data[0] & 0x03U) == 1U) &&
-      (((msg->data[1] >> 4) & 0x03U) == 1U) &&  // VCLEFT_swcRightPressed = SWITCH_OFF
-      ((msg->data[3] & 0x3FU) == 0U)) {
-    for (uint8_t i = 0U; i < 8U; i++) {
-      tesla_speed_button_rx_template[i] = msg->data[i];
+      msg_matches(msg, 0x3C2U, 1U, 8U) && ((msg->data[0] & 0x03U) == 1U)) {
+    const bool right_wheel_released = ((msg->data[1] >> 4) & 0x03U) == 1U;  // SWITCH_OFF
+    const bool right_wheel_idle = (msg->data[3] & 0x3FU) == 0U;
+    if (!right_wheel_released || !right_wheel_idle) {
+      tesla_speed_button_rx_template_valid = false;
+    } else {
+      for (uint8_t i = 0U; i < 8U; i++) {
+        tesla_speed_button_rx_template[i] = msg->data[i];
+      }
+      tesla_speed_button_rx_timestamp = safety_ts;
+      tesla_speed_button_rx_template_valid = true;
     }
-    tesla_speed_button_rx_timestamp = safety_ts;
-    tesla_speed_button_rx_template_valid = true;
   }
 
   // Steering angle: (0.1 * val) - 819.2 in deg.
