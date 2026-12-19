@@ -261,6 +261,16 @@ class Car:
       cp_sp_send.carParamsSP = self.CP_SP_capnp
       self.pm.send('carParamsSP', cp_sp_send)
 
+    # Mirror the Tesla wheel controller's real send/cluster feedback state into carStateSP.
+    # This is read by the onroad HUD; it is deliberately not inferred from the speed-limit target.
+    speed_controller = getattr(getattr(self.CI, "CC", None), "speed_limit_controller", None)
+    if speed_controller is not None:
+      auto_speed = CS_SP.teslaAutoSpeed
+      auto_speed.state = int(getattr(speed_controller, "ui_state", 0))
+      auto_speed.currentSpeed = max(-32768, min(32767, int(getattr(speed_controller, "current_display", 0))))
+      auto_speed.targetSpeed = max(-32768, min(32767, int(getattr(speed_controller, "target_display", 0))))
+      auto_speed.remainingSteps = max(-32768, min(32767, int(getattr(speed_controller, "remaining_steps", 0))))
+
     cs_sp_send = messaging.new_message('carStateSP')
     cs_sp_send.valid = CS.canValid
     cs_sp_send.carStateSP = CS_SP
