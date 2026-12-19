@@ -33,8 +33,8 @@ class TrafficLightRenderer:
     speed_text = str(round(cruise_speed * speed_conversion))
 
     card_w = 452.0
-    card_x = rect.x + rect.width - card_w - 34.0
-    card_y = rect.y + 235.0
+    card_x = rect.x + (rect.width - card_w) / 2.0
+    card_y = rect.y + 80.0
     font_size = 48.0 if len(speed_text) <= 2 else 40.0
     text_size = rl.measure_text_ex(self._speed_font, speed_text, font_size, 0)
     text_position = rl.Vector2(
@@ -70,17 +70,18 @@ class TrafficLightRenderer:
     green = rl.Color(40, 220, 105, 255) if light_state == 2 else rl.Color(35, 70, 48, 255)
 
     card_w, card_h = 452, 208
-    x = rect.x + rect.width - card_w - 34
-    y = rect.y + 235
+    x = rect.x + (rect.width - card_w) / 2
+    y = rect.y + 80
     card = rl.Rectangle(x, y, card_w, card_h)
     rl.draw_rectangle_rounded(card, 0.16, 8, rl.Color(0, 0, 0, 190))
     rl.draw_rectangle_rounded_lines_ex(card, 0.16, 16, 4, rl.Color(255, 255, 255, 70))
 
-    # Compact vertical traffic signal, with inactive lamps deliberately dimmed.
-    lamp_x = x + 48
-    for cy, color in ((y + 48, red), (y + 104, yellow), (y + 160, green)):
-      lamp = rl.Rectangle(lamp_x, cy - 18, 36, 36)
-      rl.draw_rectangle_rounded(lamp, 1.0, 24, color)
+    # Three horizontally aligned circular lamps at the top-center of the screen.
+    # Existing CAN/detection state continues to drive the active/inactive colors.
+    lamp_radius = 26
+    lamp_centers = (x + 92, x + card_w / 2, x + card_w - 92)
+    for cx, color in zip(lamp_centers, (red, yellow, green)):
+      rl.draw_circle(int(cx), int(y + 62), lamp_radius, color)
 
     if light_state == 1 or (light_state == 0 and target_present):
       label = "RED  ·  STOP"
@@ -92,7 +93,7 @@ class TrafficLightRenderer:
       label = "YELLOW  ·  CAUTION"
       label_color = rl.Color(255, 205, 90, 255)
 
-    rl.draw_text_ex(self._font, label, rl.Vector2(x + 112, y + 36), 44, 0, label_color)
+    rl.draw_text_ex(self._font, label, rl.Vector2(x + 28, y + 112), 34, 0, label_color)
     distance = float(state.distanceToStopPoint)
     if target_present and 0.0 < distance < 250.0:
       detail = f"STOP LINE  {distance:.0f} m"
@@ -100,5 +101,5 @@ class TrafficLightRenderer:
       detail = "SIGNAL DETECTED"
     else:
       detail = "SIGNAL STATUS"
-    rl.draw_text_ex(self._font_small, detail, rl.Vector2(x + 112, y + 110), 34, 0,
+    rl.draw_text_ex(self._font_small, detail, rl.Vector2(x + 28, y + 158), 28, 0,
                     rl.Color(235, 235, 235, 220))
