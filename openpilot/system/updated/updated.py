@@ -95,6 +95,27 @@ def parse_release_notes(basedir: str) -> bytes:
     cloudlog.exception("failed to parse release notes")
   return b""
 
+UPSTREAM_REPOSITORY = "https://github.com/luis61510/openpilot-opc4-archive.git"
+
+
+def ensure_origin_remote(cwd: str) -> None:
+  """Keep updater checks and downloads pinned to the user's own repository."""
+  try:
+    current_url = run(["git", "remote", "get-url", "origin"], cwd).strip()
+  except subprocess.CalledProcessError:
+    run(["git", "remote", "add", "origin", UPSTREAM_REPOSITORY], cwd)
+    cloudlog.info("configured updater origin: %s", UPSTREAM_REPOSITORY)
+    return
+
+  if current_url.rstrip("/") != UPSTREAM_REPOSITORY.rstrip("/"):
+    run(["git", "remote", "set-url", "origin", UPSTREAM_REPOSITORY], cwd)
+    cloudlog.info("corrected updater origin from %s to %s", current_url, UPSTREAM_REPOSITORY)
+
+  verified_url = run(["git", "remote", "get-url", "origin"], cwd).strip()
+  if verified_url.rstrip("/") != UPSTREAM_REPOSITORY.rstrip("/"):
+    raise RuntimeError(f"updater origin verification failed: {verified_url}")
+
+
 def setup_git_options(cwd: str) -> None:
   # We sync FS object atimes (which NEOS doesn't use) and mtimes, but ctimes
   # are outside user control. Make sure Git is set up to ignore system ctimes,
@@ -326,6 +347,9 @@ class Updater:
 
   def check_for_update(self) -> None:
     cloudlog.info("checking for updates")
+
+    # Never fetch from an inherited or stale upstream remote.
+    ensure_origin_remote(OVERLAY_MERGED)
 
     excluded_branches = ('release2', 'release2-staging')
 
