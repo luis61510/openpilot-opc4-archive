@@ -110,25 +110,21 @@ class CarStateExt:
 
     speed_units = self.can_define.dv["DI_state"]["DI_speedUnits"].get(int(cp_party.vl["DI_state"]["DI_speedUnits"]), None)
     speed_limit = cp_ap_party.vl["DAS_status"]["DAS_fusedSpeedLimit"]
-    if self.can_define.dv["DAS_status"]["DAS_fusedSpeedLimit"].get(int(speed_limit), None) in ["NONE", "UNKNOWN_SNA"]:
-      ret_sp.speedLimit = 0
-    else:
-      if speed_units == "KPH":
-        ret_sp.speedLimit = speed_limit * CV.KPH_TO_MS
-      elif speed_units == "MPH":
-        ret_sp.speedLimit = speed_limit * CV.MPH_TO_MS
+    fused_limit_state = self.can_define.dv["DAS_status"]["DAS_fusedSpeedLimit"].get(int(speed_limit), None)
 
-    # Only a matched, confirmed map observation may tighten the fused cap.
+    # Resolve both sources in km/h exactly once. The matched map observation
+    # can tighten the vehicle's fused limit, but can never raise it. Unknown
+    # units, SNA values, non-finite values and out-of-range limits are invalid.
     map_kph = self.map_limit.get()
-    if map_kph > 0.0:
-      ret_sp.speedLimit = map_speed_limit.select_kph(ret_sp.speedLimit * CV.MS_TO_KPH, map_kph) * CV.KPH_TO_MS
+    resolved_limit_kph = map_speed_limit.resolve_kph(
+      speed_limit, speed_units, fused_limit_state, map_kph,
+    )
+    ret_sp.speedLimit = resolved_limit_kph * CV.KPH_TO_MS
 
-    # Feed the same resolved speed-limit value published to openpilot into the
-    # Tesla speed-wheel controller. speedLimit is in m/s for both KPH and MPH;
-    # the controller converts it using tesla_speed_units. Always invalidate the
-    # target when the resolver has no trustworthy limit so stale targets cannot
-    # trigger wheel presses.
-    self.update_speed_limit_target(ret_sp.speedLimit, ret_sp.speedLimit > 0.0)
+    # CarStateSP.speedLimit and the Tesla speed-wheel controller must consume
+    # this identical resolved road-limit value (m/s), not a later longitudinal
+    # planner cap that may include lead-vehicle or traffic-control constraints.
+    self.update_speed_limit_target(ret_sp.speedLimit, resolved_limit_kph > 0.0)
 
 
   @staticmethod
