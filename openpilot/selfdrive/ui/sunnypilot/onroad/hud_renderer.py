@@ -130,7 +130,7 @@ class HudRendererSP(HudRenderer):
       max_color = rl.Color(0x80, 0xd8, 0xa6, 0xff)
       max_str_size, max_str_y = 34, 24
     elif auto_speed_state == 3:
-      max_text = "AUTO +1"
+      max_text = "AUTO OK"
       max_color = rl.Color(0x80, 0xd8, 0xa6, 0xff)
       max_str_size, max_str_y = 34, 24
     elif auto_speed_state == 4:
