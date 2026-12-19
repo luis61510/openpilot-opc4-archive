@@ -49,6 +49,8 @@ def _faded(gradient: Gradient, alpha: float) -> Gradient:
 class LeadVehicle:
   def __init__(self):
     self.bar = np.empty((0, 2), dtype=np.float32)
+    # Screen-space point on the model trajectory used to anchor lead metrics.
+    self.path_anchor = None
     self.d_filter = FirstOrderFilter(0.0, 0.2, 1 / gui_app.target_fps, initialized=False)
     self.y_filter = FirstOrderFilter(0.0, 0.2, 1 / gui_app.target_fps, initialized=False)
     self.fade_filter = FirstOrderFilter(0.0, 0.1, 1 / gui_app.target_fps)
