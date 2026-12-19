@@ -116,26 +116,35 @@ class HudRendererSP(HudRenderer):
     max_str_size = 60 if self.show_icbm_status else 40
     max_str_y = 15 if self.show_icbm_status else 27
 
-    # Tesla automatic speed-wheel feedback: show the resolved cruise target in the MAX
-    # field. The cluster set speed is the authoritative feedback; never infer a CAN press
-    # merely from a target being present.
-    auto_speed_target = None
-    cp_sp = ui_state.CP_SP
-    resolver = long_plan_sp.speedLimit.resolver
-    if (self.is_cruise_set and cp_sp is not None and (cp_sp.flags & (1 << 17)) and
-        resolver.speedLimitValid and self.speed_conv > 0):
-      auto_speed_target = round(float(resolver.speedLimitFinal) * self.speed_conv)
+    # Tesla automatic speed-wheel status comes from card's controller telemetry:
+    # 0 inactive, 1 waiting, 2 CAN request pending, 3 cluster feedback received,
+    # 4 target reached, 5 blocked/feedback timeout.
+    auto_speed = ui_state.sm["carStateSP"].teslaAutoSpeed
+    auto_speed_enabled = (self.is_cruise_set and ui_state.CP_SP is not None and
+                          bool(ui_state.CP_SP.flags & (1 << 17)))
+    auto_speed_state = int(auto_speed.state) if auto_speed_enabled else 0
+    auto_speed_target = int(auto_speed.targetSpeed)
 
-    if auto_speed_target is not None and auto_speed_target > round(self.speed_cluster):
+    if auto_speed_state == 2:
       max_text = f"AUTO ↑ {auto_speed_target}"
-      max_str_size = 34
-      max_str_y = 24
       max_color = rl.Color(0x80, 0xd8, 0xa6, 0xff)
-    elif auto_speed_target is not None and auto_speed_target == round(self.speed_cluster):
+      max_str_size, max_str_y = 34, 24
+    elif auto_speed_state == 3:
+      max_text = "AUTO +1"
+      max_color = rl.Color(0x80, 0xd8, 0xa6, 0xff)
+      max_str_size, max_str_y = 34, 24
+    elif auto_speed_state == 4:
       max_text = "AUTO ✓"
-      max_str_size = 34
-      max_str_y = 24
       max_color = rl.Color(0x80, 0xd8, 0xa6, 0xff)
+      max_str_size, max_str_y = 34, 24
+    elif auto_speed_state == 5:
+      max_text = "AUTO !"
+      max_color = rl.Color(0xff, 0xc0, 0x40, 0xff)
+      max_str_size, max_str_y = 34, 24
+    elif auto_speed_state == 1:
+      max_text = "AUTO WAIT"
+      max_color = rl.Color(0xc0, 0xc0, 0xc0, 0xff)
+      max_str_size, max_str_y = 30, 24
     else:
       max_text = str(round(self.speed_cluster)) if self.show_icbm_status else tr("MAX")
     max_text_width = measure_text_cached(self._font_semi_bold, max_text, max_str_size).x
