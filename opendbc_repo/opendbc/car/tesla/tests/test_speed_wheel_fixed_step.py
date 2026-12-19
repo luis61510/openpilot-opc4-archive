@@ -116,3 +116,76 @@ def test_controller_waits_for_speed_feedback_before_each_next_tick():
 
   car_state.out.cruiseState.speedCluster = 113 / 3.6
   assert controller.update(car_control, car_state, now_ns + 1_900_000_000) == []
+
+
+def _manual_override_fixture():
+  controller = TeslaSpeedLimitController(SimpleNamespace(flags=TeslaFlagsSP.AUTO_SPEED_LIMIT))
+  controller.planned_target_display = 105
+  controller.target_stabilizing = False
+  controller.sp_enabled_prev = True
+  controller.assist_enabled_prev = True
+  controller.manual_adjustment_counter_seen = 0
+  controller.resume_gesture_counter_seen = 0
+  now_ns = 20_000_000_000
+  car_state = SimpleNamespace(
+    tesla_manual_speed_adjustment_counter=0,
+    tesla_speed_auto_resume_gesture_counter=0,
+    tesla_speed_limit_assist_enabled=True,
+    tesla_speed_limit_target_valid=True,
+    tesla_speed_limit_target=105 / 3.6,
+    tesla_speed_units="KPH",
+    tesla_autopilot_active=False,
+    tesla_speed_button_template=bytes((1, 0, 0, 0, 0, 0, 0, 0)),
+    tesla_speed_button_template_nanos=now_ns,
+    out=SimpleNamespace(
+      brakePressed=False,
+      vEgo=10.0,
+      cruiseState=SimpleNamespace(enabled=True, speedCluster=100 / 3.6),
+    ),
+  )
+  car_control = SimpleNamespace(enabled=True, cruiseControl=SimpleNamespace(cancel=False))
+  return controller, car_state, car_control, now_ns
+
+
+def test_manual_wheel_input_cancels_pending_press_and_latches_override():
+  controller, car_state, car_control, now_ns = _manual_override_fixture()
+  controller.pending_direction = 1
+  controller.pending_since_nanos = now_ns - 100_000_000
+  controller.pending_speed_display = 100
+  car_state.tesla_manual_speed_adjustment_counter = 1
+
+  assert controller.update(car_control, car_state, now_ns) == []
+  assert controller.manual_override_active
+  assert controller.pending_direction == 0
+  assert controller.pending_since_nanos == 0
+  assert controller.remaining_steps == 0
+
+
+def test_manual_wheel_input_on_op_engagement_cycle_wins_over_start_reset():
+  controller, car_state, car_control, now_ns = _manual_override_fixture()
+  controller.sp_enabled_prev = False
+  car_state.tesla_manual_speed_adjustment_counter = 1
+
+  assert controller.update(car_control, car_state, now_ns) == []
+  assert controller.manual_override_active
+
+
+def test_opposite_direction_resume_gesture_clears_override_with_feedback_guard():
+  controller, car_state, car_control, now_ns = _manual_override_fixture()
+  controller.manual_override_active = True
+  car_state.tesla_manual_speed_adjustment_counter = 2
+  car_state.tesla_speed_auto_resume_gesture_counter = 1
+  car_state.tesla_speed_limit_target_valid = False
+
+  assert controller.update(car_control, car_state, now_ns) == []
+  assert not controller.manual_override_active
+  assert controller.manual_resume_feedback_guard_until_nanos == now_ns + 1_200_000_000
+
+
+def test_additional_manual_wheel_input_does_not_clear_existing_override():
+  controller, car_state, car_control, now_ns = _manual_override_fixture()
+  controller.manual_override_active = True
+  car_state.tesla_manual_speed_adjustment_counter = 1
+
+  assert controller.update(car_control, car_state, now_ns) == []
+  assert controller.manual_override_active
