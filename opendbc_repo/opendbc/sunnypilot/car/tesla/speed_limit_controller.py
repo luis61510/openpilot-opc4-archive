@@ -102,25 +102,26 @@ class TeslaSpeedLimitController:
                           getattr(CS, "tesla_speed_limit_target_valid", False))
     assist_started = assist_setting is not None and assist_enabled and not self.assist_enabled_prev
     self.assist_enabled_prev = assist_enabled
-    if sp_started or assist_started:
-      self._clear_manual_override("sp_or_assist_enabled")
-      self._reset()
-      self.manual_resume_feedback_guard_until_nanos = now_nanos + FEEDBACK_TIMEOUT_NS
-
     manual_eligible = (self.configured and CC.enabled and assist_enabled and
                        CS.out.cruiseState.enabled and not CC.cruiseControl.cancel and
                        not getattr(CS, "tesla_autopilot_active", False))
-    # Consume the physical resume gesture before checking target validity.
-    # A manual wheel change can temporarily make SLA publish an invalid target;
-    # dropping the counter in that window would leave override latched forever.
+    # Physical wheel input has priority over an OP/assist rising edge in the
+    # same control cycle. Otherwise a driver nudge coincident with engagement
+    # could be discarded and automation could immediately send another tick.
+    # Consume the resume gesture before target-validity and AP transmission gates.
     if resume_changed:
       self.manual_resume_feedback_guard_until_nanos = now_nanos + FEEDBACK_TIMEOUT_NS
       self._clear_manual_override("wheel_opposite_direction_gesture")
-    elif manual_changed and manual_eligible and not sp_started and not assist_started:
+      self._reset()
+    elif manual_changed and manual_eligible:
       self.manual_resume_feedback_guard_until_nanos = 0
-      if not self.manual_override_active:
-        self.manual_override_active = True
-      self._reset_pending()
+      self.manual_override_active = True
+      # Cancel any outstanding synthetic press and stale feedback retry state.
+      self._reset()
+    elif sp_started or assist_started:
+      self._clear_manual_override("sp_or_assist_enabled")
+      self._reset()
+      self.manual_resume_feedback_guard_until_nanos = now_nanos + FEEDBACK_TIMEOUT_NS
 
     # Observe physical gestures even while transmission is gated. AP owns the
     # wheel controls while active, so synthetic ticks remain prohibited there.
