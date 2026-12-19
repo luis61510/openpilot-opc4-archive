@@ -5,6 +5,7 @@ import numpy as np
 import openpilot.cereal.messaging as messaging
 from openpilot.common.params import Params, UnknownKeyName
 from openpilot.common.realtime import Priority, config_realtime_process
+from openpilot.sunnypilot.selfdrive.traffic_control import TRAFFIC_SIGNAL_CONTROL_PARAM
 from openpilot.sunnypilot.selfdrive.traffic_control.controller import TrafficControlConfig, TrafficControlMode
 from openpilot.sunnypilot.selfdrive.traffic_control.radar_state import (
   TrafficRadarGoPolicy,
@@ -23,6 +24,13 @@ def _get_param_or_default(params: Params, key: str, default: int) -> int:
   return default if value is None else value
 
 
+def _get_bool_or_default(params: Params, key: str, default: bool) -> bool:
+  try:
+    return params.get_bool(key)
+  except UnknownKeyName:
+    return default
+
+
 def read_source_config(params: Params) -> tuple[TrafficControlConfig, TrafficRadarGoPolicy]:
   reference_dm = _get_param_or_default(params, "TeslaTrafficStopReference", 50)
   max_speed_kph = _get_param_or_default(params, "TeslaTrafficControlMaxSpeed", 60)
@@ -34,7 +42,9 @@ def read_source_config(params: Params) -> tuple[TrafficControlConfig, TrafficRad
     max_control_speed = float(np.clip(float(max_speed_kph), 20.0, 120.0)) / 3.6
   except (TypeError, ValueError):
     max_control_speed = 60.0 / 3.6
-  control_enabled = True  # Fixed enabled, matching the requested source-branch behavior.
+  # Respect the driver's existing Tesla traffic-signal control toggle. If an
+  # older C4 Params table does not know the key yet, fail closed (display-only).
+  control_enabled = _get_bool_or_default(params, TRAFFIC_SIGNAL_CONTROL_PARAM, False)
   config = TrafficControlConfig(
     # Disabled clears controller evidence instead of running counterfactual
     # Observe sessions. Raw Tesla CAN diagnostics are produced independently.
