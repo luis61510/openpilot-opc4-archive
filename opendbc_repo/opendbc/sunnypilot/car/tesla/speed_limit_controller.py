@@ -166,6 +166,7 @@ class TeslaSpeedLimitController:
       self.manual_override_active = True
 
     if self.manual_override_active:
+      self.ui_state = 5
       self.remaining_steps = 0
       return []
 
@@ -195,6 +196,7 @@ class TeslaSpeedLimitController:
     if self.feedback_blocked_signature is not None:
       if signature == self.feedback_blocked_signature:
         if now_nanos < self.feedback_retry_after_nanos or self.feedback_retry_count >= MAX_FEEDBACK_RETRIES:
+          self.ui_state = 5
           return []
         self.feedback_retry_count += 1
       else:
@@ -212,6 +214,7 @@ class TeslaSpeedLimitController:
     if self.remaining_steps > 0 and float(getattr(CS.out, "vEgo", 0.0)) < 2.0:
       return []
     if self.last_tx_nanos and now_nanos - self.last_tx_nanos < MIN_TX_INTERVAL_NS:
+      self.ui_state = 1
       return []
 
     template = getattr(CS, "tesla_speed_button_template", None)
