@@ -5,6 +5,7 @@ from opendbc.sunnypilot.car.tesla.map_speed_limit import resolve_kph, select_kph
 
 def test_resolve_kph_converts_vehicle_units():
   assert resolve_kph(80, "KPH", None, 0) == 80
+  assert resolve_kph(4, "KPH", None, 0) == 4
   assert math.isclose(resolve_kph(50, "MPH", None, 0), 80.4672)
 
 
