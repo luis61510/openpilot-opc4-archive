@@ -48,6 +48,8 @@ class TeslaSpeedLimitController:
     self.target_stabilizing = False
     self.sp_enabled_prev = False
     self.assist_enabled_prev = False
+    # UI telemetry: mirrors the controller's actual send/cluster-feedback state.
+    self.ui_state = 0
 
   def _reset_pending(self) -> None:
     self.pending_since_nanos = 0
@@ -89,6 +91,7 @@ class TeslaSpeedLimitController:
     return int(max(0.0, speed_ms) / unit_ms + 0.5)
 
   def update(self, CC, CS, now_nanos: int) -> list[CanData]:
+    self.ui_state = 0
     manual_changed, resume_changed = self._sync_manual_counters(CS)
     sp_started = CC.enabled and not self.sp_enabled_prev
     self.sp_enabled_prev = bool(CC.enabled)
@@ -137,6 +140,7 @@ class TeslaSpeedLimitController:
     target_display = self._to_display_speed(target_speed, speed_units)
     self.current_display = current_display
     self.target_display = target_display
+    self.ui_state = 1
     signature = (target_display, current_display)
 
     target_changed = target_display != self.planned_target_display
@@ -176,12 +180,15 @@ class TeslaSpeedLimitController:
       feedback_received = feedback_delta != 0
       feedback_timed_out = now_nanos - self.pending_since_nanos >= FEEDBACK_TIMEOUT_NS
       if not feedback_received and not feedback_timed_out:
+        self.ui_state = 2
         return []
       self._reset_pending()
       if not feedback_received:
+        self.ui_state = 5
         self.feedback_blocked_signature = signature
         self.feedback_retry_after_nanos = now_nanos + FEEDBACK_RETRY_COOLDOWN_NS
         return []
+      self.ui_state = 3
       self.feedback_retry_after_nanos = 0
       self.feedback_retry_count = 0
 
@@ -197,6 +204,7 @@ class TeslaSpeedLimitController:
 
     self.remaining_steps = target_display - current_display
     if self.remaining_steps == 0:
+      self.ui_state = 4
       return []
     # Do not pre-load a higher cruise setpoint while stopped at a red light. Resume
     # upward wheel ticks only after the vehicle is actually moving; downward corrections
@@ -209,6 +217,7 @@ class TeslaSpeedLimitController:
     template = getattr(CS, "tesla_speed_button_template", None)
     template_nanos = int(getattr(CS, "tesla_speed_button_template_nanos", 0))
     if template is None or now_nanos - template_nanos > TEMPLATE_MAX_AGE_NS:
+      self.ui_state = 5
       return []
 
     # Use coarse +/-5 ticks for gaps of at least five units, then fine +/-1
@@ -216,6 +225,7 @@ class TeslaSpeedLimitController:
     direction = 1 if self.remaining_steps > 0 else -1
     tick = direction * (5 if abs(self.remaining_steps) >= 5 else 1)
     data = create_speed_wheel_frame(template, tick)
+    self.ui_state = 2
     self.last_tx_nanos = now_nanos
     self.pending_since_nanos = now_nanos
     self.pending_direction = direction
