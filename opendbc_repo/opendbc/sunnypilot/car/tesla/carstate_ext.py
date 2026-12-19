@@ -45,12 +45,19 @@ class CarStateExt:
     if len(data) != 8 or (data[0] & 0x03) != 1:
       return
     raw_tick = data[3] & 0x3F
-    if raw_tick == 0:
+    right_wheel_released = ((data[1] >> 4) & 0x03) == 1  # SWITCH_OFF
+    if raw_tick == 0 and right_wheel_released:
       self.tesla_speed_button_template = bytes(data)
       self.tesla_speed_button_template_nanos = int(monotonic_nanos)
       self._tesla_speed_resume_wait_idle = False
       return
-    if self._tesla_speed_resume_wait_idle:
+
+    # Do not retain or refresh a template while the physical wheel is active.
+    # Panda applies the same released+idle requirement; mirror it here to avoid
+    # repeatedly queueing frames that the hardware safety hook must reject.
+    self.tesla_speed_button_template = None
+    self.tesla_speed_button_template_nanos = 0
+    if raw_tick == 0 or self._tesla_speed_resume_wait_idle:
       return
     signed_tick = raw_tick - 0x40 if raw_tick & 0x20 else raw_tick
     # Only the wheel increments emitted by our Tesla speed-wheel protocol are
