@@ -636,7 +636,8 @@ class TestTeslaVehicleBusSafety(TestTeslaSafetyBase):
   def _touch_points_msg(self, touch_points):
     return self.packer_adas.make_can_msg_safety("UI_status2", CANBUS.vehicle, {"UI_activeTouchPoints": touch_points})
 
-  def _speed_wheel_msg(self, tick, pressed=0):
+  def _speed_wheel_msg(self, tick, pressed=1):
+    # DBC: 1=SWITCH_OFF, 2=SWITCH_ON; default template must be a released wheel.
     return self.packer_adas.make_can_msg_safety(
       "VCLEFT_switchStatus", CANBUS.vehicle,
       {"VCLEFT_switchStatusIndex": 1, "VCLEFT_swcRightScrollTicks": tick, "VCLEFT_swcRightPressed": pressed},
@@ -650,7 +651,12 @@ class TestTeslaVehicleBusSafety(TestTeslaSafetyBase):
     # No observed idle frame: arbitrary 0x3C2 frames must be rejected.
     self.assertFalse(self._tx(self._speed_wheel_msg(1)))
 
-    # A real idle wheel frame establishes the only permitted frame template.
+    # A held right wheel (SWITCH_ON) must never seed a reusable template.
+    self.safety.set_timer(900000)
+    self.assertEqual(1, self._rx(self._speed_wheel_msg(0, pressed=2)))
+    self.assertFalse(self._tx(self._speed_wheel_msg(1)))
+
+    # Only a released right wheel (SWITCH_OFF) establishes the template.
     self.safety.set_timer(1000000)
     self.assertEqual(1, self._rx(self._speed_wheel_msg(0)))
     self.assertTrue(self._tx(self._speed_wheel_msg(1)))
@@ -663,7 +669,7 @@ class TestTeslaVehicleBusSafety(TestTeslaSafetyBase):
 
     # Preserve all template bytes except the six scroll-tick bits.
     self.safety.set_timer(1500000)
-    self.assertFalse(self._tx(self._speed_wheel_msg(-1, pressed=1)))
+    self.assertFalse(self._tx(self._speed_wheel_msg(-1, pressed=2)))
     self.assertTrue(self._tx(self._speed_wheel_msg(-1)))
 
     # Both directions of the coarse and residual steps are permitted.
@@ -689,6 +695,26 @@ class TestTeslaVehicleBusSafety(TestTeslaSafetyBase):
     self.safety.set_timer(3000000)
     self._rx(self._speed_wheel_msg(0))
     self.safety.set_controls_allowed(False)
+    self.assertFalse(self._tx(self._speed_wheel_msg(1)))
+
+  def test_speed_wheel_tx_rejects_driver_brake_and_gas_override(self):
+    self._rx(self._pcm_status_msg(False, autopark_state=0))
+    self.safety.set_controls_allowed(True)
+    self.safety.set_timer(1000000)
+    self._rx(self._speed_wheel_msg(0))
+
+    # At standstill the generic brake disengage is not sufficient by itself;
+    # the dedicated wheel-TX gate must still reject a set-speed change.
+    self._rx(self._user_brake_msg(True))
+    self.safety.set_controls_allowed(True)
+    self.safety.set_timer(1250000)
+    self.assertFalse(self._tx(self._speed_wheel_msg(1)))
+
+    # Gas override must also inhibit synthetic set-speed wheel commands.
+    self._rx(self._user_brake_msg(False))
+    self._rx(self._user_gas_msg(1))
+    self.safety.set_controls_allowed(True)
+    self.safety.set_timer(1500000)
     self.assertFalse(self._tx(self._speed_wheel_msg(1)))
 
   def test_mads_screen_button_finger_count_match(self):
