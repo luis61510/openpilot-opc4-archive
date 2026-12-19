@@ -53,11 +53,17 @@ class CarStateExt:
     if self._tesla_speed_resume_wait_idle:
       return
     signed_tick = raw_tick - 0x40 if raw_tick & 0x20 else raw_tick
+    # Only the wheel increments emitted by our Tesla speed-wheel protocol are
+    # valid manual speed inputs. Ignore malformed/other mux payload values so
+    # they cannot spuriously pause automation or form a resume gesture.
+    if signed_tick not in (-5, -1, 1, 5):
+      return
     direction = 1 if signed_tick > 0 else -1
     self.tesla_manual_speed_adjustment_counter += 1
     now_ns = int(monotonic_nanos)
     opposite_ns = self._tesla_speed_resume_down_nanos if direction > 0 else self._tesla_speed_resume_up_nanos
-    if opposite_ns and now_ns - opposite_ns <= SPEED_AUTO_RESUME_GESTURE_NS:
+    gesture_delta_ns = now_ns - opposite_ns
+    if opposite_ns and 0 <= gesture_delta_ns <= SPEED_AUTO_RESUME_GESTURE_NS:
       self.tesla_speed_auto_resume_gesture_counter += 1
       self._tesla_speed_resume_up_nanos = 0
       self._tesla_speed_resume_down_nanos = 0
